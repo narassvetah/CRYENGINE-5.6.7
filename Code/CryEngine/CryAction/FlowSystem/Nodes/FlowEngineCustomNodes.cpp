@@ -386,6 +386,7 @@ private:
 	bool                   m_bRegistered;
 };
 
+
 #undef LAYERSWITCHNODE_ROOT_FOLDER
 #undef LAYERSWITCHNODE_SEP
 #undef LAYERSWITCHNODE_UICONFIG
@@ -393,3 +394,214 @@ private:
 
 REGISTER_FLOW_NODE("Engine:LayerSetSwitch", CLayerSetSwitchNode);
 
+// Rain drops on the camera lens.
+// Drives the LensRain post effect (engine renderer + technique LensRain in PostEffectsGame.cfx).
+// Every setting has an input and an output with the same name, so gameplay can read what is applied.
+class CFlowNode_LensRaindrops : public CFlowBaseNode<eNCT_Instanced>
+{
+public:
+	CFlowNode_LensRaindrops(SActivationInfo* pActInfo) : m_bEnabled(false) {}
+
+	enum EInputPorts
+	{
+		eIP_Enable = 0,
+		eIP_Disable,
+		eIP_Amount,     // first setting, the settings go in the order of Setting() below
+		eIP_DropSize,
+		eIP_Blur,
+		eIP_Density,
+		eIP_DripRate,
+		eIP_HangTime,
+		eIP_DryTime,
+		eIP_Refraction,
+		eIP_Highlight,
+		eIP_Chroma,
+		eIP_Light,
+		eIP_Distortion,
+		eIP_BgBlur,
+		eIP_SizeVar,
+		eIP_Glass,
+		eIP_CenterClear,
+	};
+
+	enum EOutputPorts
+	{
+		eOP_OnEnabled = 0,
+		eOP_OnDisabled,
+		eOP_IsEnabled,
+		eOP_Amount,     // first setting, same order as the inputs
+		eOP_DropSize,
+		eOP_Blur,
+		eOP_Density,
+		eOP_DripRate,
+		eOP_HangTime,
+		eOP_DryTime,
+		eOP_Refraction,
+		eOP_Highlight,
+		eOP_Chroma,
+		eOP_Light,
+		eOP_Distortion,
+		eOP_BgBlur,
+		eOP_SizeVar,
+		eOP_Glass,
+		eOP_CenterClear,
+	};
+
+	virtual IFlowNodePtr Clone(SActivationInfo* pActInfo) override
+	{
+		return new CFlowNode_LensRaindrops(pActInfo);
+	}
+
+	virtual void GetConfiguration(SFlowNodeConfig& config) override
+	{
+		// shows in Editor.log / Game.log which version of the node is really loaded
+		static bool bLogged = false;
+		if (!bLogged)
+		{
+			bLogged = true;
+			CryLogAlways("[LensRaindrops] node version 10 loaded: 16 settings (DripRate, HangTime, DryTime, CenterClear)");
+		}
+
+		static const SInputPortConfig inputs[] = {
+			InputPortConfig_Void("Enable", _HELP("Enable rain drops on the lens")),
+			InputPortConfig_Void("Disable", _HELP("Disable rain drops")),
+			InputPortConfig<float>("Amount", 1.0f, _HELP("Overall opacity of all drops (0..1)"), nullptr, _UICONFIG("v_min=0,v_max=1")),
+			InputPortConfig<float>("DropSize", 1.0f, _HELP("Size of the drops (0.5..2)"), nullptr, _UICONFIG("v_min=0.5,v_max=2")),
+			InputPortConfig<float>("Blur", 0.7f, _HELP("How blurred the picture inside the drops is (0..1)"), nullptr, _UICONFIG("v_min=0,v_max=1")),
+			InputPortConfig<float>("Density", 0.5f, _HELP("Most drops on the glass at once (0..1)"), nullptr, _UICONFIG("v_min=0,v_max=1")),
+			InputPortConfig<float>("DripRate", 1.0f, _HELP("How fast new drops fall on the screen, drops per second (0..5)"), nullptr, _UICONFIG("v_min=0,v_max=5")),
+			InputPortConfig<float>("HangTime", 20.0f, _HELP("How long a drop stays on the glass before it starts to dry, seconds (0..120)"), nullptr, _UICONFIG("v_min=0,v_max=120")),
+			InputPortConfig<float>("DryTime", 12.0f, _HELP("How long a drop takes to dry up, seconds (0.5..60)"), nullptr, _UICONFIG("v_min=0.5,v_max=60")),
+			InputPortConfig<float>("Refraction", 1.0f, _HELP("How strongly the drops bend the picture inside them (0..2)"), nullptr, _UICONFIG("v_min=0,v_max=2")),
+			InputPortConfig<float>("Highlight", 0.6f, _HELP("Brightness of the soft light edge of the drops (0..2)"), nullptr, _UICONFIG("v_min=0,v_max=2")),
+			InputPortConfig<float>("Chroma", 0.6f, _HELP("Soft color fringe on the drops (0..2)"), nullptr, _UICONFIG("v_min=0,v_max=2")),
+			InputPortConfig<float>("Light", 0.6f, _HELP("Brightness of the drops, a little lighter and milky (0..2)"), nullptr, _UICONFIG("v_min=0,v_max=2")),
+			InputPortConfig<float>("Distortion", 0.6f, _HELP("How irregular the shape of the drops is (0..2)"), nullptr, _UICONFIG("v_min=0,v_max=2")),
+			InputPortConfig<float>("BgBlur", 0.0f, _HELP("Blur of the whole picture, 0 = only the drops (0..1)"), nullptr, _UICONFIG("v_min=0,v_max=1")),
+			InputPortConfig<float>("SizeVar", 1.0f, _HELP("Difference in size between the drops (0..2)"), nullptr, _UICONFIG("v_min=0,v_max=2")),
+			InputPortConfig<float>("Glass", 0.5f, _HELP("Softness of the drop edge, more = softer (0..1)"), nullptr, _UICONFIG("v_min=0,v_max=1")),
+			InputPortConfig<float>("CenterClear", 0.0f, _HELP("Size of the clear zone in the middle of the screen where no drops appear, 0 = off (0..1)"), nullptr, _UICONFIG("v_min=0,v_max=1")),
+			{0}
+		};
+
+		static const SOutputPortConfig outputs[] = {
+			OutputPortConfig_AnyType("OnEnabled",  _HELP("Triggered when the effect is switched on")),
+			OutputPortConfig_AnyType("OnDisabled", _HELP("Triggered when the effect is switched off")),
+			OutputPortConfig<bool>("IsEnabled",    _HELP("true while the effect is on")),
+			OutputPortConfig<float>("Amount", _HELP("Applied value")),
+			OutputPortConfig<float>("DropSize", _HELP("Applied value")),
+			OutputPortConfig<float>("Blur", _HELP("Applied value")),
+			OutputPortConfig<float>("Density", _HELP("Applied value")),
+			OutputPortConfig<float>("DripRate", _HELP("Applied value")),
+			OutputPortConfig<float>("HangTime", _HELP("Applied value")),
+			OutputPortConfig<float>("DryTime", _HELP("Applied value")),
+			OutputPortConfig<float>("Refraction", _HELP("Applied value")),
+			OutputPortConfig<float>("Highlight", _HELP("Applied value")),
+			OutputPortConfig<float>("Chroma", _HELP("Applied value")),
+			OutputPortConfig<float>("Light", _HELP("Applied value")),
+			OutputPortConfig<float>("Distortion", _HELP("Applied value")),
+			OutputPortConfig<float>("BgBlur", _HELP("Applied value")),
+			OutputPortConfig<float>("SizeVar", _HELP("Applied value")),
+			OutputPortConfig<float>("Glass", _HELP("Applied value")),
+			OutputPortConfig<float>("CenterClear", _HELP("Applied value")),
+			{0}
+		};
+
+		config.pInputPorts = inputs;
+		config.pOutputPorts = outputs;
+		config.nFlags |= EFLN_TARGET_ENTITY; // "Choose Entity" in the node
+		config.sDescription = _HELP("Soft rain drops on camera lens (image effect)");
+		config.SetCategory(EFLN_APPROVED);
+	}
+
+	virtual void ProcessEvent(EFlowEvent event, SActivationInfo* pActInfo) override
+	{
+		if (event == eFE_Initialize)
+		{
+			m_bEnabled = false;
+			SetParam("LensRain_Amount", 0.0f, true);
+		}
+		else if (event == eFE_Activate)
+		{
+			if (IsPortActive(pActInfo, eIP_Disable))
+			{
+				m_bEnabled = false;
+				SetParam("LensRain_Amount", 0.0f, false); // smooth fade out
+				ActivateOutput(pActInfo, eOP_IsEnabled, false);
+				ActivateOutput(pActInfo, eOP_OnDisabled, true);
+				return;
+			}
+
+			const bool bSwitchedOn = IsPortActive(pActInfo, eIP_Enable);
+			if (bSwitchedOn)
+			{
+				m_bEnabled = true;
+			}
+
+			// settings can be changed on the fly while the effect is enabled
+			if (m_bEnabled)
+			{
+				for (int i = 0; i < SETTINGS_COUNT; ++i)
+				{
+					const float value = clamp_tpl(GetPortFloat(pActInfo, eIP_Amount + i), Setting(i).minValue, Setting(i).maxValue);
+					SetParam(Setting(i).szParam, value, i != 0); // Amount fades smoothly, the rest is set at once
+					ActivateOutput(pActInfo, eOP_Amount + i, value);
+				}
+
+				if (bSwitchedOn)
+				{
+					ActivateOutput(pActInfo, eOP_IsEnabled, true);
+					ActivateOutput(pActInfo, eOP_OnEnabled, true);
+				}
+			}
+		}
+	}
+
+	virtual void GetMemoryUsage(ICrySizer* s) const override
+	{
+		s->Add(*this);
+	}
+
+private:
+	struct SSetting
+	{
+		const char* szParam;
+		float       minValue;
+		float       maxValue;
+	};
+
+	// same order as the input ports starting from eIP_Amount
+	enum { SETTINGS_COUNT = 16 };
+
+	static const SSetting& Setting(int i)
+	{
+		static const SSetting settings[SETTINGS_COUNT] = {
+				{ "LensRain_Amount", 0.0f, 1.0f },
+				{ "LensRain_Size", 0.5f, 2.0f },
+				{ "LensRain_Blur", 0.0f, 1.0f },
+				{ "LensRain_Density", 0.0f, 1.0f },
+				{ "LensRain_DripRate", 0.0f, 5.0f },
+				{ "LensRain_HangTime", 0.0f, 120.0f },
+				{ "LensRain_DryTime", 0.5f, 60.0f },
+				{ "LensRain_Refraction", 0.0f, 2.0f },
+				{ "LensRain_Highlight", 0.0f, 2.0f },
+				{ "LensRain_Chroma", 0.0f, 2.0f },
+				{ "LensRain_Light", 0.0f, 2.0f },
+				{ "LensRain_Distortion", 0.0f, 2.0f },
+				{ "LensRain_BgBlur", 0.0f, 1.0f },
+				{ "LensRain_SizeVar", 0.0f, 2.0f },
+				{ "LensRain_Glass", 0.0f, 1.0f },
+				{ "LensRain_CenterClear", 0.0f, 1.0f },
+		};
+		return settings[i];
+	}
+
+	static void SetParam(const char* szName, float value, bool bForce)
+	{
+		gEnv->p3DEngine->SetPostEffectParam(szName, value, bForce);
+	}
+
+	bool m_bEnabled;
+};
+
+REGISTER_FLOW_NODE("Image:LensRaindrops", CFlowNode_LensRaindrops);

@@ -155,6 +155,60 @@ private:
 };
 
 //////////////////////////////////////////////////////////////////////////
+#include <algorithm>
+#include <map>
+#include <vector>
+
+// Soft rain drops on the lens. Drops fall on the screen, stay for a while, dry up, new ones
+// fall. The drops are simulated here and sent to the shader as an array, the shader draws them.
+class CLensRainPass : public IPostEffectPass
+{
+public:
+	CLensRainPass(CGraphicsPipeline* pGraphicsPipeline) : m_passLensRain(pGraphicsPipeline)
+	{
+		CryLogAlways("[LensRain] renderer pass created, version 10 (soft drops, timing, clear zone)");
+	}
+
+	virtual void Init(CPostEffectContext* p) final { m_pContext = p; }
+	virtual void Execute() final;
+
+private:
+	enum { MAX_DROPS = 64 };
+
+	struct SDrop
+	{
+		Vec2  pos = Vec2(0, 0);   // screen heights, x is multiplied by the aspect ratio
+		float radius = 0.05f;
+		float seed = 0.0f;
+		float age = 0.0f;         // seconds on the glass
+		float hang = 20.0f;       // seconds the drop stays as it is
+		float dry = 12.0f;        // seconds it takes to dry up after that
+		float kill = 0.0f;        // 0..1, the drop is pushed out of the clear zone
+	};
+
+	struct SParams
+	{
+		float size, density, sizeVar, dripRate, hangTime, dryTime, centerClear;
+	};
+
+	// Everything is kept per render target size, so secondary views (scope, mirror, preview)
+	// get their own drops
+	struct SState
+	{
+		std::vector<SDrop> drops;
+		float  lastTime = -1.0f;
+		uint32 rng = 2463534242u;
+	};
+
+	SState& Simulate(uint32 key, float time, float aspect, const SParams& params);
+	void    SpawnDrop(SState& st, float aspect, const SParams& params, bool bInitial);
+	static float ClearDistance(const Vec2& pos, float aspect, const SParams& params);
+
+	CFullscreenPass          m_passLensRain;
+	std::map<uint32, SState> m_states;
+};
+
+//////////////////////////////////////////////////////////////////////////
 class CWaterFlowPass : public IPostEffectPass
 {
 public:

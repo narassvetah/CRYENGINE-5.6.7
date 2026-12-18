@@ -678,6 +678,69 @@ private:
 ////////////////////////////////////////////////////////////////////////////////////////////////////
 ////////////////////////////////////////////////////////////////////////////////////////////////////
 
+class CLensRain : public CPostEffect
+{
+public:
+	CLensRain()
+	{
+		m_nID = EPostEffectID::LensRain;
+
+		AddParamFloat("LensRain_Amount", m_pAmount, 0.0f);
+		AddParamFloatNoTransition("LensRain_Size", m_pSize, 1.0f);
+		AddParamFloatNoTransition("LensRain_Blur", m_pBlur, 0.7f);
+		AddParamFloatNoTransition("LensRain_Density", m_pDensity, 0.5f);
+		AddParamFloatNoTransition("LensRain_Speed", m_pSpeed, 1.0f);
+		AddParamFloatNoTransition("LensRain_Refraction", m_pRefraction, 1.0f);
+		AddParamFloatNoTransition("LensRain_Highlight", m_pHighlight, 1.0f);
+		AddParamFloatNoTransition("LensRain_Chroma", m_pChroma, 1.0f);
+		AddParamFloatNoTransition("LensRain_Inertia", m_pInertia, 1.0f);
+		AddParamFloatNoTransition("LensRain_Trails", m_pTrails, 1.0f);
+		AddParamFloatNoTransition("LensRain_Light", m_pLight, 1.0f);
+		AddParamFloatNoTransition("LensRain_Realism", m_pRealism, 0.7f);
+		AddParamFloatNoTransition("LensRain_Distortion", m_pDistortion, 0.6f);
+		AddParamFloatNoTransition("LensRain_BgBlur", m_pBgBlur, 0.35f);
+		AddParamFloatNoTransition("LensRain_SizeVar", m_pSizeVar, 1.0f);
+		AddParamFloatNoTransition("LensRain_Glass", m_pGlass, 0.5f);
+		AddParamFloatNoTransition("LensRain_Stickiness", m_pStickiness, 1.0f);
+		AddParamFloatNoTransition("LensRain_DripRate", m_pDripRate, 1.0f);
+		AddParamFloatNoTransition("LensRain_HangTime", m_pHangTime, 20.0f);
+		AddParamFloatNoTransition("LensRain_DryTime", m_pDryTime, 12.0f);
+		AddParamFloatNoTransition("LensRain_CenterClear", m_pCenterClear, 0.0f);
+	}
+
+	virtual bool        Preprocess(const SRenderViewInfo& viewInfo);
+	virtual void        Execute() {} // rendered by CLensRainPass
+	virtual void        Reset(bool bOnSpecChange = false);
+
+	virtual const char* GetName() const
+	{
+		return "LensRain";
+	}
+
+private:
+	CEffectParam* m_pAmount;
+	CEffectParam* m_pSize;
+	CEffectParam* m_pBlur;
+	CEffectParam* m_pDensity;
+	CEffectParam* m_pSpeed;
+	CEffectParam* m_pRefraction;
+	CEffectParam* m_pHighlight;
+	CEffectParam* m_pChroma;
+	CEffectParam* m_pInertia;
+	CEffectParam* m_pTrails;
+	CEffectParam* m_pLight;
+	CEffectParam* m_pRealism;
+	CEffectParam* m_pDistortion;
+	CEffectParam* m_pBgBlur;
+	CEffectParam* m_pSizeVar;
+	CEffectParam* m_pGlass;
+	CEffectParam* m_pStickiness;
+	CEffectParam* m_pDripRate;
+	CEffectParam* m_pHangTime;
+	CEffectParam* m_pDryTime;
+	CEffectParam* m_pCenterClear;
+};
+
 class CWaterFlow : public CPostEffect
 {
 public:

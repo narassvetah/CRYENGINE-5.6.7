@@ -401,6 +401,7 @@ int CPostEffectsMgr::Init()
 	AddEffect(CVolumetricScattering);
 	AddEffect(CRainDrops);
 	AddEffect(CWaterDroplets);
+	AddEffect(CLensRain);
 	AddEffect(CWaterFlow);
 	AddEffect(CScreenFrost);
 	AddEffect(CAlienInterference);

@@ -372,6 +372,39 @@ bool CAlienInterference::Preprocess(const SRenderViewInfo& viewInfo)
 
 ////////////////////////////////////////////////////////////////////////////////////////////////////
 ////////////////////////////////////////////////////////////////////////////////////////////////////
+bool CLensRain::Preprocess(const SRenderViewInfo& viewInfo)
+{
+	if (!CPostEffectsMgr::CheckPostProcessQuality(eRQ_Medium, eSQ_Medium))
+		return false;
+
+	return m_pAmount->GetParam() > 0.005f;
+}
+
+void CLensRain::Reset(bool bOnSpecChange)
+{
+	m_pAmount->ResetParam(0.0f);
+	m_pSize->ResetParam(1.0f);
+	m_pBlur->ResetParam(0.7f);
+	m_pDensity->ResetParam(0.5f);
+	m_pSpeed->ResetParam(1.0f);
+	m_pRefraction->ResetParam(1.0f);
+	m_pHighlight->ResetParam(1.0f);
+	m_pChroma->ResetParam(1.0f);
+	m_pInertia->ResetParam(1.0f);
+	m_pTrails->ResetParam(1.0f);
+	m_pLight->ResetParam(1.0f);
+	m_pRealism->ResetParam(0.7f);
+	m_pDistortion->ResetParam(0.6f);
+	m_pBgBlur->ResetParam(0.35f);
+	m_pSizeVar->ResetParam(1.0f);
+	m_pGlass->ResetParam(0.5f);
+	m_pStickiness->ResetParam(1.0f);
+	m_pDripRate->ResetParam(1.0f);
+	m_pHangTime->ResetParam(20.0f);
+	m_pDryTime->ResetParam(12.0f);
+	m_pCenterClear->ResetParam(0.0f);
+}
+
 bool CWaterDroplets::Preprocess(const SRenderViewInfo& viewInfo)
 {
 	bool bQualityCheck = CPostEffectsMgr::CheckPostProcessQuality(eRQ_Medium, eSQ_Medium);

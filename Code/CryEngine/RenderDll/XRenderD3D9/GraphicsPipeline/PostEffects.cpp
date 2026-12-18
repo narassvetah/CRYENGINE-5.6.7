@@ -117,6 +117,7 @@ void CPostEffectStage::Init()
 	//	m_postEffectArray[EPostEffectID::NanoGlass           ] = stl::make_unique<CNanoGlassPass           >();
 	//	m_postEffectArray[EPostEffectID::RainDrops           ] = stl::make_unique<CRainDropsPass           >();
 	    m_postEffectArray[EPostEffectID::WaterDroplets       ] = stl::make_unique<CWaterDropletsPass       >(&m_graphicsPipeline);
+	    m_postEffectArray[EPostEffectID::LensRain            ] = stl::make_unique<CLensRainPass            >(&m_graphicsPipeline);
 	    m_postEffectArray[EPostEffectID::WaterFlow           ] = stl::make_unique<CWaterFlowPass           >(&m_graphicsPipeline);
 	    m_postEffectArray[EPostEffectID::ScreenBlood         ] = stl::make_unique<CScreenBloodPass         >(&m_graphicsPipeline);
 	//	m_postEffectArray[EPostEffectID::ScreenFrost         ] = stl::make_unique<CScreenFrostPass         >();
@@ -541,6 +542,194 @@ void CWaterDropletsPass::Execute()
 	Vec4 vParams = Vec4(1, 1, 1, min(fUserAmount, 1.0f) * fAtten);
 	static CCryNameR pParamName("waterDropletsParams");
 	pass.SetConstant(pParamName, vParams);
+
+	pass.Execute();
+}
+
+//////////////////////////////////////////////////////////////////////////
+
+static float LensRainRand(uint32& s)
+{
+	s ^= s << 13;
+	s ^= s >> 17;
+	s ^= s << 5;
+	return (s & 0xFFFFFF) / 16777216.0f;
+}
+
+// how far the drop is outside of the clear zone in the middle of the screen, negative = inside
+float CLensRainPass::ClearDistance(const Vec2& pos, float aspect, const SParams& prm)
+{
+	const float zone = prm.centerClear * 0.5f; // screen heights
+	if (zone <= 0.0f)
+		return 1.0f;
+
+	// the zone is a bit wider than high, like the screen
+	const Vec2 c((pos.x - aspect * 0.5f) / 1.25f, pos.y - 0.5f);
+	return c.GetLength() - zone;
+}
+
+void CLensRainPass::SpawnDrop(SState& st, float aspect, const SParams& prm, bool bInitial)
+{
+	SDrop d;
+
+	// medium and big drops, log-uniform size
+	const float u = LensRainRand(st.rng);
+	d.radius = clamp_tpl(0.05f * prm.size * exp2f((u * 2.0f - 1.0f) * (0.3f + 0.9f * prm.sizeVar)), 0.02f, 0.13f);
+
+	// a drop never lands in the clear zone
+	for (int tries = 0; tries < 16; ++tries)
+	{
+		d.pos = Vec2(LensRainRand(st.rng) * aspect, LensRainRand(st.rng));
+		if (ClearDistance(d.pos, aspect, prm) > d.radius)
+			break;
+		if (tries == 15)
+			return; // no room, try again later
+	}
+
+	d.seed = LensRainRand(st.rng) * 100.0f;
+	d.hang = prm.hangTime * (0.6f + 0.8f * LensRainRand(st.rng));
+	d.dry = max(prm.dryTime * (0.8f + 0.4f * LensRainRand(st.rng)), 0.1f);
+	d.age = bInitial ? LensRainRand(st.rng) * (d.hang + 0.5f * d.dry) : 0.0f;
+	st.drops.push_back(d);
+}
+
+CLensRainPass::SState& CLensRainPass::Simulate(uint32 key, float time, float aspect, const SParams& prm)
+{
+	SState& st = m_states[key];
+
+	float dt = time - st.lastTime;
+	const bool bRestart = st.lastTime < 0.0f || dt > 0.5f; // first frame or the effect was off
+	if (bRestart)
+	{
+		st.drops.clear();
+		st.lastTime = time;
+		dt = 0.0f;
+	}
+	else
+	{
+		if (dt < 0.002f) // same frame
+			return st;
+		dt = min(dt, 0.05f);
+		st.lastTime = time;
+	}
+
+	for (SDrop& d : st.drops)
+	{
+		d.age += dt;
+
+		// drops in the clear zone dry up quickly (the zone can be changed while the game runs)
+		if (ClearDistance(d.pos, aspect, prm) < d.radius * 0.8f)
+			d.kill += dt / 1.5f;
+	}
+	st.drops.erase(std::remove_if(st.drops.begin(), st.drops.end(), [](const SDrop& d) { return d.age >= d.hang + d.dry || d.kill >= 1.0f; }), st.drops.end());
+
+	// new drops fall on the screen, "dripRate" drops per second while there are fewer than wanted
+	const int target = static_cast<int>(prm.density * 40.0f + 0.5f);
+	const int alive = static_cast<int>(st.drops.size());
+	if (bRestart)
+	{
+		for (int i = 0; i < target; ++i)
+			SpawnDrop(st, aspect, prm, true);
+	}
+	else if (alive < target && alive < MAX_DROPS)
+	{
+		if (LensRainRand(st.rng) < min(prm.dripRate * dt, 1.0f))
+			SpawnDrop(st, aspect, prm, false);
+	}
+
+	return st;
+}
+
+void CLensRainPass::Execute()
+{
+	auto param = [this](const char* szName)
+	{
+		const CEffectParam* pParam = m_pContext->GetEffectParamByName(szName);
+		CRY_ASSERT(pParam != nullptr);
+		return pParam ? pParam->GetParam() : 0.0f;
+	};
+
+	static bool bLogged = false;
+	if (!bLogged)
+	{
+		bLogged = true;
+		CryLogAlways("[LensRain] first frame, LensRain_Stickiness param: %s", m_pContext->GetEffectParamByName("LensRain_Stickiness") ? "found" : "MISSING");
+	}
+
+	auto& pass = m_passLensRain;
+
+	CTexture* pSrcTex = m_pContext->GetSrcBackBufferTexture();
+	CTexture* pDstTex = m_pContext->GetDstBackBufferTexture();
+
+	if (pass.IsDirty(pDstTex->GetID(), pSrcTex->GetID()))
+	{
+		static CCryNameTSCRC techName("LensRain");
+		pass.SetPrimitiveFlags(CRenderPrimitive::eFlags_ReflectShaderConstants_PS);
+		pass.SetTechnique(CShaderMan::s_shPostEffectsGame, techName, 0);
+		pass.SetState(GS_NODEPTHTEST);
+
+		pass.SetRenderTarget(0, pDstTex);
+		pass.SetTexture(0, pSrcTex);
+		pass.SetSampler(0, EDefaultSamplerStates::PointClamp);
+		pass.SetSampler(1, EDefaultSamplerStates::LinearClamp);
+
+		pass.SetRequirePerViewConstantBuffer(true);
+	}
+
+	const float time = gEnv->pTimer->GetAsyncCurTime();
+	const float aspect = static_cast<float>(pSrcTex->GetWidth()) / max(1.0f, static_cast<float>(pSrcTex->GetHeight()));
+
+	SParams sim;
+	sim.size = param("LensRain_Size");
+	sim.density = param("LensRain_Density");
+	sim.dripRate = param("LensRain_DripRate");
+	sim.hangTime = param("LensRain_HangTime");
+	sim.dryTime = param("LensRain_DryTime");
+	sim.centerClear = param("LensRain_CenterClear");
+	sim.sizeVar = param("LensRain_SizeVar");
+
+	const SState& st = Simulate((pSrcTex->GetWidth() << 16) ^ pSrcTex->GetHeight(), time, aspect, sim);
+
+	// drops for the shader: a new drop lands big and settles, an old one shrinks and fades while it dries
+	Vec4 dropsA[MAX_DROPS], dropsB[MAX_DROPS];
+	int numDrops = 0;
+	for (const SDrop& d : st.drops)
+	{
+		if (numDrops >= MAX_DROPS)
+			break;
+
+		const float landing = clamp_tpl(d.age / 0.35f, 0.0f, 1.0f);
+		const float land = 1.0f - (1.0f - landing) * (1.0f - landing) * (1.0f - landing);
+
+		const float dryT = clamp_tpl((d.age - d.hang) / d.dry, 0.0f, 1.0f);
+		const float dry = dryT * dryT * (3.0f - 2.0f * dryT);
+		const float kill = clamp_tpl(d.kill, 0.0f, 1.0f);
+
+		const float scale = (1.35f - 0.35f * land) * (1.0f - 0.3f * dry);
+		const float alpha = land * (1.0f - dry) * (1.0f - kill);
+
+		dropsA[numDrops] = Vec4(d.pos.x, d.pos.y, d.radius * scale, alpha);
+		dropsB[numDrops] = Vec4(0.0f, 0.0f, d.seed, 0.0f);
+		++numDrops;
+	}
+
+	pass.BeginConstantUpdate();
+
+	static CCryNameR param0Name("vLensRain0");
+	static CCryNameR param1Name("vLensRain1");
+	static CCryNameR param2Name("vLensRain2");
+	static CCryNameR param3Name("vLensRain3");
+	static CCryNameR countsName("vLensCounts");
+	static CCryNameR dropsAName("vLensDropsA");
+	static CCryNameR dropsBName("vLensDropsB");
+
+	pass.SetConstant(param0Name, Vec4(param("LensRain_Amount"), param("LensRain_Size"), param("LensRain_Blur"), param("LensRain_Density")));
+	pass.SetConstant(param1Name, Vec4(param("LensRain_Speed"), param("LensRain_Refraction"), param("LensRain_Highlight"), param("LensRain_Chroma")));
+	pass.SetConstant(param2Name, Vec4(param("LensRain_Trails"), param("LensRain_Light"), fmodf(time, 65536.0f), param("LensRain_Glass")));
+	pass.SetConstant(param3Name, Vec4(param("LensRain_Distortion"), param("LensRain_BgBlur"), param("LensRain_SizeVar"), param("LensRain_Realism")));
+	pass.SetConstant(countsName, Vec4(static_cast<float>(numDrops), 0.0f, 0.0f, 0.0f));
+	pass.SetConstantArray(dropsAName, dropsA, MAX_DROPS);
+	pass.SetConstantArray(dropsBName, dropsB, MAX_DROPS);
 
 	pass.Execute();
 }

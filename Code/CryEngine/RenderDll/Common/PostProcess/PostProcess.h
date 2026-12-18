@@ -41,6 +41,7 @@ enum EPostEffectID : int8
 
 	RainDrops,
 	WaterDroplets,
+	LensRain,
 	WaterFlow,
 	ScreenBlood,
 	ScreenFrost,
