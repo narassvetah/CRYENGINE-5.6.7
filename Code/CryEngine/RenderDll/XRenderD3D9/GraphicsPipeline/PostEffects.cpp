@@ -117,7 +117,8 @@ void CPostEffectStage::Init()
 	//	m_postEffectArray[EPostEffectID::NanoGlass           ] = stl::make_unique<CNanoGlassPass           >();
 	//	m_postEffectArray[EPostEffectID::RainDrops           ] = stl::make_unique<CRainDropsPass           >();
 	    m_postEffectArray[EPostEffectID::WaterDroplets       ] = stl::make_unique<CWaterDropletsPass       >(&m_graphicsPipeline);
-	    m_postEffectArray[EPostEffectID::LensRain            ] = stl::make_unique<CLensRainPass            >(&m_graphicsPipeline);
+	    m_postEffectArray[EPostEffectID::LensRain            ] = stl::make_unique<CLensRainPass            >(&m_graphicsPipeline); // LENSRAIN-RESTORE
+	    m_postEffectArray[EPostEffectID::BloodHit            ] = stl::make_unique<CBloodHitPass            >(&m_graphicsPipeline); // BLOODHIT
 	    m_postEffectArray[EPostEffectID::WaterFlow           ] = stl::make_unique<CWaterFlowPass           >(&m_graphicsPipeline);
 	    m_postEffectArray[EPostEffectID::ScreenBlood         ] = stl::make_unique<CScreenBloodPass         >(&m_graphicsPipeline);
 	//	m_postEffectArray[EPostEffectID::ScreenFrost         ] = stl::make_unique<CScreenFrostPass         >();
@@ -548,6 +549,7 @@ void CWaterDropletsPass::Execute()
 
 //////////////////////////////////////////////////////////////////////////
 
+// LENSRAIN-RESTORE-BEGIN
 static float LensRainRand(uint32& s)
 {
 	s ^= s << 13;
@@ -735,6 +737,166 @@ void CLensRainPass::Execute()
 }
 
 //////////////////////////////////////////////////////////////////////////
+// LENSRAIN-RESTORE-END
+
+// BLOODHIT-BEGIN
+float CBloodHitPass::Rand()
+{
+	m_rng ^= m_rng << 13;
+	m_rng ^= m_rng >> 17;
+	m_rng ^= m_rng << 5;
+	return static_cast<float>(m_rng & 0xFFFFFF) / 16777216.0f;
+}
+
+// new hit: all drops at once, on the left and right sides, more of them in the corners
+void CBloodHitPass::Restart(float aspect)
+{
+	m_drops.clear();
+	for (int i = 0; i < SPAWN_DROPS; ++i)
+	{
+		SDrop d;
+		d.radius = clamp_tpl(0.045f * exp2f((Rand() * 2.0f - 1.0f) * 0.9f), 0.02f, 0.11f);
+
+		const float fromEdge = Rand() * Rand() * 0.26f * aspect;    // close to the edge is more likely
+		d.pos.x = (Rand() < 0.5f) ? fromEdge : aspect - fromEdge;
+
+		const float s = Rand() * 2.0f - 1.0f;                       // along the height: towards top and bottom
+		d.pos.y = 0.5f + 0.5f * (s < 0.0f ? -1.0f : 1.0f) * powf(fabsf(s), 0.6f);
+
+		d.seed = Rand() * 100.0f;
+		d.age = -Rand() * 0.35f;                                    // the drops do not land at the same moment
+		d.hang = 25.0f * (0.6f + 0.8f * Rand());
+		d.dry = 15.0f * (0.8f + 0.4f * Rand());
+		d.slide = 0.004f + 0.016f * Rand();
+		m_drops.push_back(d);
+	}
+}
+
+void CBloodHitPass::Update(float dt)
+{
+	for (size_t i = 0; i < m_drops.size();)
+	{
+		SDrop& d = m_drops[i];
+		d.age += dt;
+		if (d.age > 0.0f)
+			d.pos.y += d.slide * dt * clamp_tpl(d.age / 3.0f, 0.0f, 1.0f); // starts slowly
+
+		if (d.age >= d.hang + d.dry || d.pos.y > 1.25f)
+			m_drops.erase(m_drops.begin() + i);
+		else
+			++i;
+	}
+}
+
+void CBloodHitPass::Execute()
+{
+	auto param = [this](const char* szName)
+	{
+		const CEffectParam* pParam = m_pContext->GetEffectParamByName(szName);
+		CRY_ASSERT(pParam != nullptr);
+		return pParam ? pParam->GetParam() : 0.0f;
+	};
+
+	static bool bLogged = false;
+	if (!bLogged)
+	{
+		bLogged = true;
+		CryLogAlways("[BloodHit] first frame, BloodHit_Seed param: %s", m_pContext->GetEffectParamByName("BloodHit_Seed") ? "found" : "MISSING");
+	}
+
+	auto& pass = m_passBloodHit;
+
+	CTexture* pSrcTex = m_pContext->GetSrcBackBufferTexture();
+	CTexture* pDstTex = m_pContext->GetDstBackBufferTexture();
+
+	if (pass.IsDirty(pDstTex->GetID(), pSrcTex->GetID()))
+	{
+		static CCryNameTSCRC techName("BloodHit");
+		pass.SetPrimitiveFlags(CRenderPrimitive::eFlags_ReflectShaderConstants_PS);
+		pass.SetTechnique(CShaderMan::s_shPostEffectsGame, techName, 0);
+		pass.SetState(GS_NODEPTHTEST);
+
+		pass.SetRenderTarget(0, pDstTex);
+		pass.SetTexture(0, pSrcTex);
+		pass.SetSampler(0, EDefaultSamplerStates::PointClamp);
+		pass.SetSampler(1, EDefaultSamplerStates::LinearClamp);
+
+		pass.SetRequirePerViewConstantBuffer(true);
+	}
+
+	const float time = gEnv->pTimer->GetAsyncCurTime();
+	const float aspect = static_cast<float>(pSrcTex->GetWidth()) / max(1.0f, static_cast<float>(pSrcTex->GetHeight()));
+	const float seed = param("BloodHit_Seed");
+	const float level = clamp_tpl(param("BloodHit_Blood"), 0.0f, 1.0f);
+
+	// a new hit: the effect was off for a while or the node sent a new seed
+	const float dt = time - m_lastTime;
+	if (m_lastTime < 0.0f || dt > 0.5f || seed != m_lastSeed)
+	{
+		m_startTime = time;
+		m_rng = 2463534243u ^ static_cast<uint32>(seed * 16777216.0f);
+		if (m_rng == 0)
+			m_rng = 2463534243u;
+		Restart(aspect);
+		m_lastTime = time;
+		m_lastSeed = seed;
+	}
+	else if (dt >= 0.002f) // not for every view in the same frame
+	{
+		Update(clamp_tpl(dt, 0.0f, 0.05f));
+		m_lastTime = time;
+	}
+	const float elapsed = clamp_tpl(time - m_startTime, 0.0f, 1000.0f);
+
+	// drops for the shader: a new drop lands big and settles, an old one shrinks and fades while it dries.
+	// The blood level decides how many drops are shown and how big they are, so it works while the effect runs.
+	Vec4 dropsA[MAX_DROPS], dropsB[MAX_DROPS];
+	for (int i = 0; i < MAX_DROPS; ++i)
+	{
+		dropsA[i] = Vec4(0.0f, 0.0f, 0.0f, 0.0f);
+		dropsB[i] = Vec4(0.0f, 0.0f, 0.0f, 0.0f);
+	}
+
+	int numDrops = 0;
+	for (size_t i = 0; i < m_drops.size() && numDrops < MAX_DROPS; ++i)
+	{
+		const SDrop& d = m_drops[i];
+
+		const float shown = clamp_tpl(level * static_cast<float>(SPAWN_DROPS) - static_cast<float>(i), 0.0f, 1.0f);
+
+		const float landing = clamp_tpl(d.age / 0.35f, 0.0f, 1.0f);
+		const float land = 1.0f - (1.0f - landing) * (1.0f - landing) * (1.0f - landing);
+
+		const float dryT = clamp_tpl((d.age - d.hang) / d.dry, 0.0f, 1.0f);
+		const float dry = dryT * dryT * (3.0f - 2.0f * dryT);
+
+		const float scale = (1.35f - 0.35f * land) * (1.0f - 0.3f * dry) * (0.7f + 0.6f * level);
+		const float alpha = land * (1.0f - dry) * shown;
+		if (alpha <= 0.0f)
+			continue;
+
+		dropsA[numDrops] = Vec4(d.pos.x, d.pos.y, clamp_tpl(d.radius * scale, 0.015f, 0.14f), alpha);
+		dropsB[numDrops] = Vec4(0.0f, 0.0f, d.seed, 0.0f);
+		++numDrops;
+	}
+
+	pass.BeginConstantUpdate();
+
+	static CCryNameR param0Name("vBloodHit0");
+	static CCryNameR param1Name("vBloodHit1");
+	static CCryNameR countsName("vBloodCounts");
+	static CCryNameR dropsAName("vBloodDropsA");
+	static CCryNameR dropsBName("vBloodDropsB");
+
+	pass.SetConstant(param0Name, Vec4(level, param("BloodHit_BW"), param("BloodHit_Contrast"), param("BloodHit_Distortion")));
+	pass.SetConstant(param1Name, Vec4(param("BloodHit_EyeDark"), param("BloodHit_Amount"), elapsed, seed));
+	pass.SetConstant(countsName, Vec4(static_cast<float>(numDrops), 0.0f, 0.0f, 0.0f));
+	pass.SetConstantArray(dropsAName, dropsA, MAX_DROPS);
+	pass.SetConstantArray(dropsBName, dropsB, MAX_DROPS);
+
+	pass.Execute();
+}
+// BLOODHIT-END
 
 CWaterFlowPass::~CWaterFlowPass()
 {

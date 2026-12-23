@@ -155,6 +155,7 @@ private:
 };
 
 //////////////////////////////////////////////////////////////////////////
+// LENSRAIN-RESTORE-BEGIN
 #include <algorithm>
 #include <map>
 #include <vector>
@@ -209,6 +210,52 @@ private:
 };
 
 //////////////////////////////////////////////////////////////////////////
+// LENSRAIN-RESTORE-END
+
+// BLOODHIT-BEGIN
+#include <vector>
+
+// Blood drops on the lens after a hit: the same drop engine as LensRain (the shader draws the drops
+// as one soft field), the drops are red and land on the sides of the screen. All drops come at once
+// with the hit, then they slowly slide down, hang for a long time and dry.
+class CBloodHitPass : public IPostEffectPass
+{
+public:
+	CBloodHitPass(CGraphicsPipeline* pGraphicsPipeline) : m_passBloodHit(pGraphicsPipeline)
+	{
+		CryLogAlways("[BloodHit] renderer pass created, version 2 (red drops on the sides, LensRain drop engine)");
+	}
+
+	virtual void Init(CPostEffectContext* p) final { m_pContext = p; }
+	virtual void Execute() final;
+
+private:
+	enum { MAX_DROPS = 64, SPAWN_DROPS = 48 };
+
+	struct SDrop
+	{
+		Vec2  pos = Vec2(0, 0);   // screen heights, x is multiplied by the aspect ratio
+		float radius = 0.05f;     // before the blood level is applied
+		float seed = 0.0f;
+		float age = 0.0f;         // negative = not landed yet
+		float hang = 30.0f;       // seconds before it starts to dry
+		float dry = 15.0f;        // seconds of drying
+		float slide = 0.01f;      // screen heights per second, downwards
+	};
+
+	void  Restart(float aspect);
+	void  Update(float dt);
+	float Rand();
+
+	CFullscreenPass    m_passBloodHit;
+	std::vector<SDrop> m_drops;
+	uint32             m_rng = 2463534243u;
+	float              m_startTime = -1.0f; // when the current hit started
+	float              m_lastTime = -1.0f;  // last frame the pass ran
+	float              m_lastSeed = -1.0f;  // seed of the current hit
+};
+// BLOODHIT-END
+
 class CWaterFlowPass : public IPostEffectPass
 {
 public:

@@ -678,6 +678,7 @@ private:
 ////////////////////////////////////////////////////////////////////////////////////////////////////
 ////////////////////////////////////////////////////////////////////////////////////////////////////
 
+// LENSRAIN-RESTORE-BEGIN
 class CLensRain : public CPostEffect
 {
 public:
@@ -740,6 +741,45 @@ private:
 	CEffectParam* m_pDryTime;
 	CEffectParam* m_pCenterClear;
 };
+// LENSRAIN-RESTORE-END
+
+// BLOODHIT-BEGIN
+// BloodHit: procedural blood on the lens (parameters only, the drawing is done by CBloodHitPass)
+class CBloodHit : public CPostEffect
+{
+public:
+	CBloodHit()
+	{
+		m_nID = EPostEffectID::BloodHit;
+
+		AddParamFloat("BloodHit_Amount", m_pAmount, 0.0f);                  // master fade, set by the node
+		AddParamFloatNoTransition("BloodHit_Seed", m_pSeed, 0.0f);          // new value = new hit (new pattern, drips start again)
+		AddParamFloatNoTransition("BloodHit_Blood", m_pBlood, 0.6f);
+		AddParamFloatNoTransition("BloodHit_BW", m_pBW, 0.5f);
+		AddParamFloatNoTransition("BloodHit_Contrast", m_pContrast, 1.2f);
+		AddParamFloatNoTransition("BloodHit_Distortion", m_pDistortion, 0.6f);
+		AddParamFloatNoTransition("BloodHit_EyeDark", m_pEyeDark, 0.5f);
+	}
+
+	virtual bool        Preprocess(const SRenderViewInfo& viewInfo);
+	virtual void        Execute() {} // rendered by CBloodHitPass
+	virtual void        Reset(bool bOnSpecChange = false);
+
+	virtual const char* GetName() const
+	{
+		return "BloodHit";
+	}
+
+private:
+	CEffectParam* m_pAmount;
+	CEffectParam* m_pSeed;
+	CEffectParam* m_pBlood;
+	CEffectParam* m_pBW;
+	CEffectParam* m_pContrast;
+	CEffectParam* m_pDistortion;
+	CEffectParam* m_pEyeDark;
+};
+// BLOODHIT-END
 
 class CWaterFlow : public CPostEffect
 {

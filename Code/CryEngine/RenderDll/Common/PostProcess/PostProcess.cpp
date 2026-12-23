@@ -401,7 +401,8 @@ int CPostEffectsMgr::Init()
 	AddEffect(CVolumetricScattering);
 	AddEffect(CRainDrops);
 	AddEffect(CWaterDroplets);
-	AddEffect(CLensRain);
+	AddEffect(CLensRain); // LENSRAIN-RESTORE
+	AddEffect(CBloodHit); // BLOODHIT
 	AddEffect(CWaterFlow);
 	AddEffect(CScreenFrost);
 	AddEffect(CAlienInterference);

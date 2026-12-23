@@ -605,3 +605,163 @@ private:
 };
 
 REGISTER_FLOW_NODE("Image:LensRaindrops", CFlowNode_LensRaindrops);
+
+// Blood on the screen after a hit.
+// Drives the BloodHit post effect (engine renderer + technique BloodHit in PostEffectsGame.cfx).
+// Every setting has an input and an output with the same name, so gameplay can read what is applied.
+class CFlowNode_BloodHit : public CFlowBaseNode<eNCT_Instanced>
+{
+public:
+	CFlowNode_BloodHit(SActivationInfo* pActInfo) : m_bEnabled(false) {}
+
+	enum EInputPorts
+	{
+		eIP_Enable = 0,
+		eIP_Disable,
+		eIP_BloodLevel,     // first setting, the settings go in the order of Setting() below
+		eIP_BWLevel,
+		eIP_Contrast,
+		eIP_Distortion,
+		eIP_EyeDarkening,
+	};
+
+	enum EOutputPorts
+	{
+		eOP_OnEnabled = 0,
+		eOP_OnDisabled,
+		eOP_IsEnabled,
+		eOP_BloodLevel,     // first setting, same order as the inputs
+		eOP_BWLevel,
+		eOP_Contrast,
+		eOP_Distortion,
+		eOP_EyeDarkening,
+	};
+
+	virtual IFlowNodePtr Clone(SActivationInfo* pActInfo) override
+	{
+		return new CFlowNode_BloodHit(pActInfo);
+	}
+
+	virtual void GetConfiguration(SFlowNodeConfig& config) override
+	{
+		// shows in Editor.log / Game.log which version of the node is really loaded
+		static bool bLogged = false;
+		if (!bLogged)
+		{
+			bLogged = true;
+			CryLogAlways("[BloodHit] node version 1 loaded: 5 settings (BloodLevel, BWLevel, Contrast, Distortion, EyeDarkening)");
+		}
+
+		static const SInputPortConfig inputs[] = {
+			InputPortConfig_Void("Enable", _HELP("Hit: new blood on the screen (every Enable makes a new pattern)")),
+			InputPortConfig_Void("Disable", _HELP("Blood fades away smoothly")),
+			InputPortConfig<float>("BloodLevel", 0.6f, _HELP("How much blood is on the screen (0..1)"), nullptr, _UICONFIG("v_min=0,v_max=1")),
+			InputPortConfig<float>("BWLevel", 0.5f, _HELP("Black and white level of the picture, the blood stays red (0..1)"), nullptr, _UICONFIG("v_min=0,v_max=1")),
+			InputPortConfig<float>("Contrast", 1.2f, _HELP("Contrast of the picture, 1 = no change (0.5..2)"), nullptr, _UICONFIG("v_min=0.5,v_max=2")),
+			InputPortConfig<float>("Distortion", 0.6f, _HELP("Wave distortion of the picture (0..2)"), nullptr, _UICONFIG("v_min=0,v_max=2")),
+			InputPortConfig<float>("EyeDarkening", 0.5f, _HELP("Darkening in the eyes, closes in from the screen edges (0..1)"), nullptr, _UICONFIG("v_min=0,v_max=1")),
+			{0}
+		};
+
+		static const SOutputPortConfig outputs[] = {
+			OutputPortConfig_AnyType("OnEnabled",  _HELP("Triggered when the effect is switched on")),
+			OutputPortConfig_AnyType("OnDisabled", _HELP("Triggered when the effect is switched off")),
+			OutputPortConfig<bool>("IsEnabled",    _HELP("true while the effect is on")),
+			OutputPortConfig<float>("BloodLevel", _HELP("Applied value")),
+			OutputPortConfig<float>("BWLevel", _HELP("Applied value")),
+			OutputPortConfig<float>("Contrast", _HELP("Applied value")),
+			OutputPortConfig<float>("Distortion", _HELP("Applied value")),
+			OutputPortConfig<float>("EyeDarkening", _HELP("Applied value")),
+			{0}
+		};
+
+		config.pInputPorts = inputs;
+		config.pOutputPorts = outputs;
+		config.nFlags |= EFLN_TARGET_ENTITY; // "Choose Entity" in the node
+		config.sDescription = _HELP("Blood on the screen after a hit (image effect)");
+		config.SetCategory(EFLN_APPROVED);
+	}
+
+	virtual void ProcessEvent(EFlowEvent event, SActivationInfo* pActInfo) override
+	{
+		if (event == eFE_Initialize)
+		{
+			m_bEnabled = false;
+			SetParam("BloodHit_Amount", 0.0f, true);
+		}
+		else if (event == eFE_Activate)
+		{
+			if (IsPortActive(pActInfo, eIP_Disable))
+			{
+				m_bEnabled = false;
+				SetParam("BloodHit_Amount", 0.0f, false); // smooth fade out
+				ActivateOutput(pActInfo, eOP_IsEnabled, false);
+				ActivateOutput(pActInfo, eOP_OnDisabled, true);
+				return;
+			}
+
+			const bool bSwitchedOn = IsPortActive(pActInfo, eIP_Enable);
+			if (bSwitchedOn)
+			{
+				m_bEnabled = true;
+				// new hit: new pattern of the blood, the renderer restarts the run of the drips
+				SetParam("BloodHit_Seed", cry_random(0.0f, 1.0f), true);
+				SetParam("BloodHit_Amount", 1.0f, true);
+			}
+
+			// settings can be changed on the fly while the effect is enabled
+			if (m_bEnabled)
+			{
+				for (int i = 0; i < SETTINGS_COUNT; ++i)
+				{
+					const float value = clamp_tpl(GetPortFloat(pActInfo, eIP_BloodLevel + i), Setting(i).minValue, Setting(i).maxValue);
+					SetParam(Setting(i).szParam, value, true);
+					ActivateOutput(pActInfo, eOP_BloodLevel + i, value);
+				}
+
+				if (bSwitchedOn)
+				{
+					ActivateOutput(pActInfo, eOP_IsEnabled, true);
+					ActivateOutput(pActInfo, eOP_OnEnabled, true);
+				}
+			}
+		}
+	}
+
+	virtual void GetMemoryUsage(ICrySizer* s) const override
+	{
+		s->Add(*this);
+	}
+
+private:
+	struct SSetting
+	{
+		const char* szParam;
+		float       minValue;
+		float       maxValue;
+	};
+
+	// same order as the input ports starting from eIP_BloodLevel
+	enum { SETTINGS_COUNT = 5 };
+
+	static const SSetting& Setting(int i)
+	{
+		static const SSetting settings[SETTINGS_COUNT] = {
+				{ "BloodHit_Blood", 0.0f, 1.0f },
+				{ "BloodHit_BW", 0.0f, 1.0f },
+				{ "BloodHit_Contrast", 0.5f, 2.0f },
+				{ "BloodHit_Distortion", 0.0f, 2.0f },
+				{ "BloodHit_EyeDark", 0.0f, 1.0f },
+		};
+		return settings[i];
+	}
+
+	static void SetParam(const char* szName, float value, bool bForce)
+	{
+		gEnv->p3DEngine->SetPostEffectParam(szName, value, bForce);
+	}
+
+	bool m_bEnabled;
+};
+
+REGISTER_FLOW_NODE("Image:BloodHit", CFlowNode_BloodHit);

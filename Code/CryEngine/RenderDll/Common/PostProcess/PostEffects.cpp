@@ -372,6 +372,31 @@ bool CAlienInterference::Preprocess(const SRenderViewInfo& viewInfo)
 
 ////////////////////////////////////////////////////////////////////////////////////////////////////
 ////////////////////////////////////////////////////////////////////////////////////////////////////
+bool CWaterDroplets::Preprocess(const SRenderViewInfo& viewInfo)
+{
+	bool bQualityCheck = CPostEffectsMgr::CheckPostProcessQuality(eRQ_Medium, eSQ_Medium);
+	if (!bQualityCheck)
+		return false;
+
+	const bool bUserActive = m_pAmount->GetParam() > 0.005f;
+
+	if (CRenderer::CV_r_water_godrays)
+	{
+		return bUserActive; // user enabled override
+	}
+
+	return false;
+}
+
+void CWaterDroplets::Reset(bool bOnSpecChange)
+{
+	m_pAmount->ResetParam(0.0f);
+}
+
+////////////////////////////////////////////////////////////////////////////////////////////////////
+////////////////////////////////////////////////////////////////////////////////////////////////////
+
+// LENSRAIN-RESTORE-BEGIN
 bool CLensRain::Preprocess(const SRenderViewInfo& viewInfo)
 {
 	if (!CPostEffectsMgr::CheckPostProcessQuality(eRQ_Medium, eSQ_Medium))
@@ -404,30 +429,25 @@ void CLensRain::Reset(bool bOnSpecChange)
 	m_pDryTime->ResetParam(12.0f);
 	m_pCenterClear->ResetParam(0.0f);
 }
+// LENSRAIN-RESTORE-END
 
-bool CWaterDroplets::Preprocess(const SRenderViewInfo& viewInfo)
+// BLOODHIT-BEGIN
+bool CBloodHit::Preprocess(const SRenderViewInfo& viewInfo)
 {
-	bool bQualityCheck = CPostEffectsMgr::CheckPostProcessQuality(eRQ_Medium, eSQ_Medium);
-	if (!bQualityCheck)
-		return false;
-
-	const bool bUserActive = m_pAmount->GetParam() > 0.005f;
-
-	if (CRenderer::CV_r_water_godrays)
-	{
-		return bUserActive; // user enabled override
-	}
-
-	return false;
+	return m_pAmount->GetParam() > 0.005f;
 }
 
-void CWaterDroplets::Reset(bool bOnSpecChange)
+void CBloodHit::Reset(bool bOnSpecChange)
 {
 	m_pAmount->ResetParam(0.0f);
+	m_pSeed->ResetParam(0.0f);
+	m_pBlood->ResetParam(0.6f);
+	m_pBW->ResetParam(0.5f);
+	m_pContrast->ResetParam(1.2f);
+	m_pDistortion->ResetParam(0.6f);
+	m_pEyeDark->ResetParam(0.5f);
 }
-
-////////////////////////////////////////////////////////////////////////////////////////////////////
-////////////////////////////////////////////////////////////////////////////////////////////////////
+// BLOODHIT-END
 
 bool CWaterFlow::Preprocess(const SRenderViewInfo& viewInfo)
 {
