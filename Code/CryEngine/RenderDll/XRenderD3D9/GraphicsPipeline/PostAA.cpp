@@ -475,6 +475,48 @@ void CPostAAStage::DoFinalComposition(CTexture*& pCurrRT, CTexture* pDestRT, uin
 		const Vec4 lensOpticsParams(1.0f, 1.0f, 1.0f, CRenderer::CV_r_FlaresChromaShift);
 		m_passComposition.SetConstant(lensOpticsParamsName, lensOpticsParams, eHWSC_Pixel);
 
+		// LUMETRI_CREATIVE
+		Vec3 creative2(0.0f, 0.0f, 0.0f);
+		gEnv->p3DEngine->GetGlobalParameter(E3DPARAM_LUMETRI_CREATIVE2, creative2);
+		Vec3 vignette0(0.0f, 0.0f, 0.0f);
+		gEnv->p3DEngine->GetGlobalParameter(E3DPARAM_LUMETRI_VIGNETTE0, vignette0);
+		Vec3 vignette1(0.0f, 0.0f, 0.0f);
+		gEnv->p3DEngine->GetGlobalParameter(E3DPARAM_LUMETRI_VIGNETTE1, vignette1);
+		static CCryNameR lumetriFx0Name("LumetriFx0");
+		static CCryNameR lumetriFx1Name("LumetriFx1");
+		m_passComposition.SetConstant(lumetriFx0Name, Vec4(creative2.z, vignette0.x, vignette0.y, vignette0.z), eHWSC_Pixel);
+		m_passComposition.SetConstant(lumetriFx1Name, Vec4(vignette1.x, vignette1.y, 0.0f, 0.0f), eHWSC_Pixel);
+
+		// LUMETRI_WHEELS
+		Vec4 lumetriHsl[5];
+		{
+			Vec3 value(0.0f, 0.0f, 0.0f);
+			gEnv->p3DEngine->GetGlobalParameter(E3DPARAM_LUMETRI_HSL0, value);
+			lumetriHsl[0] = Vec4(value, 0.0f);
+		}
+		{
+			Vec3 value(0.0f, 0.0f, 0.0f);
+			gEnv->p3DEngine->GetGlobalParameter(E3DPARAM_LUMETRI_HSL1, value);
+			lumetriHsl[1] = Vec4(value, 0.0f);
+		}
+		{
+			Vec3 value(0.0f, 0.0f, 0.0f);
+			gEnv->p3DEngine->GetGlobalParameter(E3DPARAM_LUMETRI_HSL2, value);
+			lumetriHsl[2] = Vec4(value, 0.0f);
+		}
+		{
+			Vec3 value(0.0f, 0.0f, 0.0f);
+			gEnv->p3DEngine->GetGlobalParameter(E3DPARAM_LUMETRI_HSL3, value);
+			lumetriHsl[3] = Vec4(value, 0.0f);
+		}
+		{
+			Vec3 value(0.0f, 0.0f, 0.0f);
+			gEnv->p3DEngine->GetGlobalParameter(E3DPARAM_LUMETRI_HSL4, value);
+			lumetriHsl[4] = Vec4(value, 0.0f);
+		}
+		static CCryNameR lumetriHslName("LumetriHsl");
+		m_passComposition.SetConstantArray(lumetriHslName, lumetriHsl, 5, eHWSC_Pixel);
+
 		// Apply grain (final luminance texture doesn't get its final value baked, so we have to replicate the entire hdr eye adaption)
 		const Vec4 v = Vec4(0, 0, 0, grainAmount);
 

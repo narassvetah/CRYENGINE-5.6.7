@@ -4,6 +4,7 @@
 #include "TimeOfDayConstants.h"
 
 #include <CrySerialization/IArchive.h>
+#include <CrySerialization/STL.h>
 #include <CrySerialization/Decorators/Range.h>
 #include <CrySerialization/Decorators/Resources.h>
 
@@ -309,6 +310,8 @@ STimeOfDayConstants::STimeOfDayConstants()
 
 void STimeOfDayConstants::Reset()
 {
+	lumetri = SLumetriLuts();
+	curves = SLumetriCurves(); // LUMETRI_CURVES
 	sun.ResetVariables();
 	moon.ResetVariables();
 	sky.ResetVariables();
@@ -317,6 +320,21 @@ void STimeOfDayConstants::Reset()
 	colorGrading.ResetVariables();
 	totalIllumination.ResetVariables();
 	totalIlluminationAdvanced.ResetVariables();
+}
+
+// LUMETRI_PICKER
+void SLumetriLookKey::Serialize(Serialization::IArchive& ar)
+{
+	ar(yasli::Range(hour, 0.0f, 24.0f), "Hour", "^Time (hour)");
+	ar(Serialization::GeneralFilename(file), "File", "LUT file (.cube)");
+	ar(yasli::Range(intensity, 0.0f, 1.0f), "Intensity", "Intensity");
+}
+
+void SLumetriLuts::Serialize(Serialization::IArchive& ar)
+{
+	ar(Serialization::GeneralFilename(inputLut), "InputLut", "Input LUT (.cube)");
+	ar(Serialization::GeneralFilename(logLut), "LogLut", "Log LUT (.cube, log to Rec709)"); // LUMETRI_LOG
+	ar(keys, "LookKeys", "Look keys");
 }
 
 void STimeOfDayConstants::Serialize(Serialization::IArchive& ar)
@@ -329,6 +347,9 @@ void STimeOfDayConstants::Serialize(Serialization::IArchive& ar)
 	ar(colorGrading, "ColorGrading", "Color Grading");
 	ar(totalIllumination, "TotalIllumination", "Total Illumination");
 	ar(totalIlluminationAdvanced, "TotalIlluminationAdv", "Total Illumination Advanced");
+	ar(lumetri, "LumetriLuts", "Lumetri LUT");
+	if (!ar.isEdit()) // LUMETRI_CURVES: edited in its own panel
+		ar(curves, "LumetriCurves", "Lumetri Curves");
 }
 
 ITimeOfDay::Sun& STimeOfDayConstants::GetSunParams()

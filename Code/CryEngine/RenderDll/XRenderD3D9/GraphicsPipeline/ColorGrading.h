@@ -46,4 +46,7 @@ private:
 
 	// Result texture, for use in CPostAAStage
 	_smart_ptr<CTexture> m_pChartToUse;
+
+	// LUMETRI_CREATIVE
+	CTexture*            GetLumetriLut(float textureId); // LUMETRI_PICKER
 };

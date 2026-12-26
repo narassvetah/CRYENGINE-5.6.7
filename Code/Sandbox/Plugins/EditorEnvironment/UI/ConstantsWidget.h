@@ -8,6 +8,7 @@ enum class PlaybackMode;
 
 class CController;
 class QPropertyTreeLegacy;
+class CLumetriCurvePanel; // LUMETRI_CURVES
 
 class CConstantsWidget : public QWidget
 {
@@ -29,4 +30,5 @@ private:
 
 	CController&         m_controller;
 	QPropertyTreeLegacy* m_pPropertyTree;
+	CLumetriCurvePanel*  m_pCurves;
 };

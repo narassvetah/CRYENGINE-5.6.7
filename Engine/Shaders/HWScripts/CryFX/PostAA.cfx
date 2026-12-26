@@ -920,6 +920,79 @@ void ApplyFilmGrain(inout half4 cScene, in half3 cColor, float4 WPos, float4 bas
 	cScene.xyz = lerp((cColor.xyz * fFilmGrain * 2.h), (1.h - (2.h * (1.h - cColor.xyz) * (1.h - fFilmGrain))), cScene.xyz);
 }
 
+// LUMETRI_CREATIVE begin
+float4 LumetriFx0; // sharpen, vignette amount, midpoint, roundness
+float4 LumetriFx1; // feather, highlights
+
+float3 LumetriVignette(float3 c, float2 uv, float aspect)
+{
+	float2 p = (uv - 0.5) * 2.0;
+	float r = LumetriFx0.w;
+	p.x *= lerp(1.0, aspect, saturate(r));
+	float n = lerp(2.0, 8.0, saturate(-r));
+	float dist = pow(pow(abs(p.x), n) + pow(abs(p.y), n), 1.0 / n);
+	float center = LumetriFx0.z * 1.4;
+	float halfWidth = LumetriFx1.x * 0.7 + 0.001;
+	float mask = smoothstep(center - halfWidth, center + halfWidth, dist);
+
+	float amount = LumetriFx0.y;
+	if (amount < 0.0)
+	{
+		float bright = smoothstep(0.6, 1.0, dot(c, float3(0.2126, 0.7152, 0.0722)));
+		return c * (1.0 + amount * mask * (1.0 - LumetriFx1.y * bright));
+	}
+	return c + (1.0 - c) * amount * mask;
+}
+// LUMETRI_CREATIVE end
+
+// LUMETRI_WHEELS begin
+float4 LumetriHsl[5]; // (hue, range, softness) (sat min, max, mask) (luma min, max, denoise) (shift, sat, luma) (blur)
+
+float3 LumetriToHsv(float3 c)
+{
+	float mx = max(c.r, max(c.g, c.b));
+	float d = mx - min(c.r, min(c.g, c.b));
+	float h = 0.0;
+	if (d > 0.00001)
+	{
+		if (mx == c.r)      h = (c.g - c.b) / d;
+		else if (mx == c.g) h = (c.b - c.r) / d + 2.0;
+		else                h = (c.r - c.g) / d + 4.0;
+		h = frac(h / 6.0);
+	}
+	return float3(h, mx > 0.00001 ? d / mx : 0.0, mx);
+}
+
+float3 LumetriFromHsv(float3 c)
+{
+	float3 p = abs(frac(c.x + float3(1.0, 2.0 / 3.0, 1.0 / 3.0)) * 6.0 - 3.0);
+	return c.z * lerp(float3(1.0, 1.0, 1.0), saturate(p - 1.0), c.y);
+}
+
+float LumetriRangeMask(float v, float lo, float hi, float soft)
+{
+	return smoothstep(lo - soft - 0.0001, lo, v) * (1.0 - smoothstep(hi, hi + soft + 0.0001, v));
+}
+
+float LumetriKey(float3 c)
+{
+	float3 hsv = LumetriToHsv(c);
+	float soft = LumetriHsl[0].z * 0.5;
+	float dist = abs(frac(hsv.x - LumetriHsl[0].x / 360.0 + 0.5) - 0.5) * 360.0;
+	float halfRange = LumetriHsl[0].y * 0.5;
+	float hue = halfRange >= 179.5 ? 1.0 : 1.0 - smoothstep(halfRange, halfRange + soft * 90.0 + 0.001, dist);
+	float luma = dot(c, float3(0.2126, 0.7152, 0.0722));
+	return hue * LumetriRangeMask(hsv.y, LumetriHsl[1].x, LumetriHsl[1].y, soft)
+	           * LumetriRangeMask(luma, LumetriHsl[2].x, LumetriHsl[2].y, soft);
+}
+
+bool LumetriHslActive()
+{
+	return LumetriHsl[1].z > 0.5 || LumetriHsl[2].z > 0.0 || LumetriHsl[4].x > 0.0
+	    || any(LumetriHsl[3].xyz != float3(0.0, 0.0, 0.0));
+}
+// LUMETRI_WHEELS end
+
 pixout PostAAComposites_PS(vtxOut IN)
 {
 	pixout OUT = (pixout) 0;
@@ -935,6 +1008,58 @@ pixout PostAAComposites_PS(vtxOut IN)
 	half3 cFiltered = (sqr(cTL) + sqr(cTR) + sqr(cBL) + sqr(cBR)) * 0.25h;
 	OUT.Color.rgb = sqrt( saturate(lerp( cFiltered, OUT.Color.rgb * OUT.Color.rgb, vParams.x )) );
 #endif
+
+	// LUMETRI_CREATIVE: sharpen
+	if (LumetriFx0.x > 0.0)
+	{
+		float3 cN = PAAComp_CurTarg.Load(int3(IN.WPos.xy, 0), int2( 0, -1)).rgb;
+		float3 cS = PAAComp_CurTarg.Load(int3(IN.WPos.xy, 0), int2( 0,  1)).rgb;
+		float3 cW = PAAComp_CurTarg.Load(int3(IN.WPos.xy, 0), int2(-1,  0)).rgb;
+		float3 cE = PAAComp_CurTarg.Load(int3(IN.WPos.xy, 0), int2( 1,  0)).rgb;
+		float3 detail = PAAComp_CurTarg.Load(int3(IN.WPos.xy, 0)).rgb - (cN + cS + cW + cE) * 0.25;
+		OUT.Color.rgb = saturate(OUT.Color.rgb + clamp(detail * 1.5 * LumetriFx0.x, -0.15, 0.15));
+	}
+
+	// LUMETRI_WHEELS: HSL secondary
+	if (LumetriHslActive())
+	{
+		float3 c = saturate(OUT.Color.rgb);
+		float mask = LumetriKey(c);
+		int3 pos = int3(IN.WPos.xy, 0);
+		float3 center = PAAComp_CurTarg.Load(pos).rgb;
+
+		if (mask > 0.0 && (LumetriHsl[2].z > 0.0 || LumetriHsl[4].x > 0.0))
+		{
+			float radius = 1.0 + 5.0 * LumetriHsl[4].x;
+			float3 blurSum = 0.0, denoiseSum = 0.0;
+			float denoiseWeight = 0.0;
+			for (int i = 0; i < 12; ++i)
+			{
+				float angle = i * 2.39996;
+				float2 dir = float2(cos(angle), sin(angle)) * sqrt((i + 0.5) / 12.0);
+				float3 far = PAAComp_CurTarg.Load(int3(IN.WPos.xy + dir * radius, 0)).rgb;
+				float3 near = PAAComp_CurTarg.Load(int3(IN.WPos.xy + dir * 3.0, 0)).rgb;
+				float w = exp(-dot(near - center, near - center) * 80.0); // keeps edges
+				blurSum += far;
+				denoiseSum += near * w;
+				denoiseWeight += w;
+			}
+			float3 denoised = (denoiseSum + center) / (denoiseWeight + 1.0);
+			c = saturate(c + (denoised - center) * LumetriHsl[2].z * mask);
+			c = lerp(c, saturate(blurSum / 12.0), saturate(LumetriHsl[4].x * 2.0) * mask);
+		}
+
+		float3 hsv = LumetriToHsv(c);
+		hsv.x = frac(hsv.x + LumetriHsl[3].x / 360.0);
+		hsv.y = saturate(hsv.y * (1.0 + LumetriHsl[3].y));
+		float3 corrected = saturate(LumetriFromHsv(hsv) * (1.0 + 0.5 * LumetriHsl[3].z));
+		c = lerp(c, corrected, mask);
+
+		// mask view: selected pixels stay, the rest turns grey
+		if (LumetriHsl[1].z > 0.5)
+			c = lerp(float3(0.5, 0.5, 0.5), c, mask);
+		OUT.Color.rgb = c;
+	}
 
 #if %_RT_SAMPLE1
 	// Apply lens composite (linear space composition)
@@ -953,6 +1078,8 @@ pixout PostAAComposites_PS(vtxOut IN)
 	
 	OUT.Color.rgb += cLensOptics;
 #endif
+
+	OUT.Color.rgb = LumetriVignette(saturate(OUT.Color.rgb), IN.baseTC.xy, PS_ScreenSize.x / PS_ScreenSize.y); // LUMETRI_CREATIVE
 
 	// Apply grain in screen color-space
 	ApplyFilmGrain(OUT.Color, OUT.Color, IN.WPos, IN.baseTC);

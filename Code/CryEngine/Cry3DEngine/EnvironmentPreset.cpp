@@ -1,3 +1,6 @@
+// LUMETRI_LOG
+// LUMETRI_WHEELS
+// LUMETRI_BASIC
 // Copyright 2001-2019 Crytek GmbH / Crytek Group. All rights reserved.
 
 #include "StdAfx.h"
@@ -387,6 +390,57 @@ void CTimeOfDayVariables::Reset()
 
 	AddVar("Depth Of Field", "Focus range", "Dof: focus range", ITimeOfDay::PARAM_COLORGRADING_DOF_FOCUSRANGE, ITimeOfDay::TYPE_FLOAT, 1000.0f, 0.0f, 10000.0f);
 	AddVar("Depth Of Field", "Blur amount", "Dof: blur amount", ITimeOfDay::PARAM_COLORGRADING_DOF_BLURAMOUNT, ITimeOfDay::TYPE_FLOAT, 0.0f, 0.0f, 1.0f);
+	AddVar("Lumetri Basic Correction", "Exposure", "Lumetri: exposure", ITimeOfDay::PARAM_LUMETRI_EXPOSURE, ITimeOfDay::TYPE_FLOAT, 0.0f, -5.0f, 5.0f);
+	AddVar("Lumetri Basic Correction", "Contrast", "Lumetri: contrast", ITimeOfDay::PARAM_LUMETRI_CONTRAST, ITimeOfDay::TYPE_FLOAT, 0.0f, -1.0f, 1.0f);
+	AddVar("Lumetri Basic Correction", "Highlights", "Lumetri: highlights", ITimeOfDay::PARAM_LUMETRI_HIGHLIGHTS, ITimeOfDay::TYPE_FLOAT, 0.0f, -1.0f, 1.0f);
+	AddVar("Lumetri Basic Correction", "Shadows", "Lumetri: shadows", ITimeOfDay::PARAM_LUMETRI_SHADOWS, ITimeOfDay::TYPE_FLOAT, 0.0f, -1.0f, 1.0f);
+	AddVar("Lumetri Basic Correction", "Whites", "Lumetri: whites", ITimeOfDay::PARAM_LUMETRI_WHITES, ITimeOfDay::TYPE_FLOAT, 0.0f, -1.0f, 1.0f);
+	AddVar("Lumetri Basic Correction", "Blacks", "Lumetri: blacks", ITimeOfDay::PARAM_LUMETRI_BLACKS, ITimeOfDay::TYPE_FLOAT, 0.0f, -1.0f, 1.0f);
+	AddVar("Lumetri Basic Correction", "Temperature", "Lumetri: temperature", ITimeOfDay::PARAM_LUMETRI_TEMPERATURE, ITimeOfDay::TYPE_FLOAT, 0.0f, -1.0f, 1.0f);
+	AddVar("Lumetri Basic Correction", "Tint", "Lumetri: tint", ITimeOfDay::PARAM_LUMETRI_TINT, ITimeOfDay::TYPE_FLOAT, 0.0f, -1.0f, 1.0f);
+	AddVar("Lumetri Basic Correction", "Saturation", "Lumetri: saturation", ITimeOfDay::PARAM_LUMETRI_SATURATION, ITimeOfDay::TYPE_FLOAT, 0.0f, -1.0f, 1.0f);
+	AddVar("Deprecated", "Input LUT (slot)", "Lumetri Creative: Input LUT (slot)", ITimeOfDay::PARAM_LUMETRI_INPUT_LUT, ITimeOfDay::TYPE_FLOAT, 0.0f, 0.0f, 8.0f);
+	AddVar("Deprecated", "Look A (slot)", "Lumetri Creative: Look A (slot)", ITimeOfDay::PARAM_LUMETRI_LOOK_A, ITimeOfDay::TYPE_FLOAT, 0.0f, 0.0f, 8.0f);
+	AddVar("Deprecated", "Look B (slot)", "Lumetri Creative: Look B (slot)", ITimeOfDay::PARAM_LUMETRI_LOOK_B, ITimeOfDay::TYPE_FLOAT, 0.0f, 0.0f, 8.0f);
+	AddVar("Deprecated", "Look blend A-B", "Lumetri Creative: Look blend A-B", ITimeOfDay::PARAM_LUMETRI_LOOK_BLEND, ITimeOfDay::TYPE_FLOAT, 0.0f, 0.0f, 1.0f);
+	AddVar("Lumetri Creative", "Look intensity", "Lumetri Creative: Look intensity", ITimeOfDay::PARAM_LUMETRI_LOOK_INTENSITY, ITimeOfDay::TYPE_FLOAT, 1.0f, 0.0f, 1.0f);
+	AddVar("Lumetri Creative", "Faded film", "Lumetri Creative: Faded film", ITimeOfDay::PARAM_LUMETRI_FADED_FILM, ITimeOfDay::TYPE_FLOAT, 0.0f, 0.0f, 1.0f);
+	AddVar("Lumetri Creative", "Vibrance", "Lumetri Creative: Vibrance", ITimeOfDay::PARAM_LUMETRI_VIBRANCE, ITimeOfDay::TYPE_FLOAT, 0.0f, -1.0f, 1.0f);
+	AddVar("Lumetri Creative", "Saturation", "Lumetri Creative: Saturation", ITimeOfDay::PARAM_LUMETRI_CREATIVE_SATURATION, ITimeOfDay::TYPE_FLOAT, 0.0f, -1.0f, 1.0f);
+	AddVar("Lumetri Creative", "Sharpen", "Lumetri Creative: Sharpen", ITimeOfDay::PARAM_LUMETRI_SHARPEN, ITimeOfDay::TYPE_FLOAT, 0.0f, 0.0f, 1.0f);
+	AddVar("Lumetri Vignette", "Amount", "Lumetri Vignette: Amount", ITimeOfDay::PARAM_LUMETRI_VIGNETTE_AMOUNT, ITimeOfDay::TYPE_FLOAT, 0.0f, -1.0f, 1.0f);
+	AddVar("Lumetri Vignette", "Midpoint", "Lumetri Vignette: Midpoint", ITimeOfDay::PARAM_LUMETRI_VIGNETTE_MIDPOINT, ITimeOfDay::TYPE_FLOAT, 0.5f, 0.0f, 1.0f);
+	AddVar("Lumetri Vignette", "Roundness", "Lumetri Vignette: Roundness", ITimeOfDay::PARAM_LUMETRI_VIGNETTE_ROUNDNESS, ITimeOfDay::TYPE_FLOAT, 0.0f, -1.0f, 1.0f);
+	AddVar("Lumetri Vignette", "Feather", "Lumetri Vignette: Feather", ITimeOfDay::PARAM_LUMETRI_VIGNETTE_FEATHER, ITimeOfDay::TYPE_FLOAT, 0.5f, 0.0f, 1.0f);
+	AddVar("Lumetri Vignette", "Highlights", "Lumetri Vignette: Highlights", ITimeOfDay::PARAM_LUMETRI_VIGNETTE_HIGHLIGHTS, ITimeOfDay::TYPE_FLOAT, 0.0f, 0.0f, 1.0f);
+	AddVar("Lumetri Color Wheels", "Shadows color", "Lumetri Color Wheels: Shadows color", ITimeOfDay::PARAM_LUMETRI_WHEEL_SHADOW_COLOR, ITimeOfDay::TYPE_COLOR, 1.0f, 1.0f, 1.0f);
+	AddVar("Lumetri Color Wheels", "Shadows intensity", "Lumetri Color Wheels: Shadows intensity", ITimeOfDay::PARAM_LUMETRI_WHEEL_SHADOW_INTENSITY, ITimeOfDay::TYPE_FLOAT, 0.5f, 0.0f, 1.0f);
+	AddVar("Lumetri Color Wheels", "Shadows brightness", "Lumetri Color Wheels: Shadows brightness", ITimeOfDay::PARAM_LUMETRI_WHEEL_SHADOW_LUMA, ITimeOfDay::TYPE_FLOAT, 0.0f, -1.0f, 1.0f);
+	AddVar("Lumetri Color Wheels", "Midtones color", "Lumetri Color Wheels: Midtones color", ITimeOfDay::PARAM_LUMETRI_WHEEL_MID_COLOR, ITimeOfDay::TYPE_COLOR, 1.0f, 1.0f, 1.0f);
+	AddVar("Lumetri Color Wheels", "Midtones intensity", "Lumetri Color Wheels: Midtones intensity", ITimeOfDay::PARAM_LUMETRI_WHEEL_MID_INTENSITY, ITimeOfDay::TYPE_FLOAT, 0.5f, 0.0f, 1.0f);
+	AddVar("Lumetri Color Wheels", "Midtones brightness", "Lumetri Color Wheels: Midtones brightness", ITimeOfDay::PARAM_LUMETRI_WHEEL_MID_LUMA, ITimeOfDay::TYPE_FLOAT, 0.0f, -1.0f, 1.0f);
+	AddVar("Lumetri Color Wheels", "Highlights color", "Lumetri Color Wheels: Highlights color", ITimeOfDay::PARAM_LUMETRI_WHEEL_HIGH_COLOR, ITimeOfDay::TYPE_COLOR, 1.0f, 1.0f, 1.0f);
+	AddVar("Lumetri Color Wheels", "Highlights intensity", "Lumetri Color Wheels: Highlights intensity", ITimeOfDay::PARAM_LUMETRI_WHEEL_HIGH_INTENSITY, ITimeOfDay::TYPE_FLOAT, 0.5f, 0.0f, 1.0f);
+	AddVar("Lumetri Color Wheels", "Highlights brightness", "Lumetri Color Wheels: Highlights brightness", ITimeOfDay::PARAM_LUMETRI_WHEEL_HIGH_LUMA, ITimeOfDay::TYPE_FLOAT, 0.0f, -1.0f, 1.0f);
+	AddVar("Lumetri Color Wheels", "Balance", "Lumetri Color Wheels: Balance", ITimeOfDay::PARAM_LUMETRI_WHEEL_BALANCE, ITimeOfDay::TYPE_FLOAT, 0.0f, -1.0f, 1.0f);
+	AddVar("Lumetri HSL Secondary", "Key hue", "Lumetri HSL Secondary: Key hue", ITimeOfDay::PARAM_LUMETRI_HSL_HUE, ITimeOfDay::TYPE_FLOAT, 210.0f, 0.0f, 360.0f);
+	AddVar("Lumetri HSL Secondary", "Key hue range", "Lumetri HSL Secondary: Key hue range", ITimeOfDay::PARAM_LUMETRI_HSL_HUE_RANGE, ITimeOfDay::TYPE_FLOAT, 60.0f, 0.0f, 360.0f);
+	AddVar("Lumetri HSL Secondary", "Key saturation min", "Lumetri HSL Secondary: Key saturation min", ITimeOfDay::PARAM_LUMETRI_HSL_SAT_MIN, ITimeOfDay::TYPE_FLOAT, 0.1f, 0.0f, 1.0f);
+	AddVar("Lumetri HSL Secondary", "Key saturation max", "Lumetri HSL Secondary: Key saturation max", ITimeOfDay::PARAM_LUMETRI_HSL_SAT_MAX, ITimeOfDay::TYPE_FLOAT, 1.0f, 0.0f, 1.0f);
+	AddVar("Lumetri HSL Secondary", "Key luma min", "Lumetri HSL Secondary: Key luma min", ITimeOfDay::PARAM_LUMETRI_HSL_LUM_MIN, ITimeOfDay::TYPE_FLOAT, 0.0f, 0.0f, 1.0f);
+	AddVar("Lumetri HSL Secondary", "Key luma max", "Lumetri HSL Secondary: Key luma max", ITimeOfDay::PARAM_LUMETRI_HSL_LUM_MAX, ITimeOfDay::TYPE_FLOAT, 1.0f, 0.0f, 1.0f);
+	AddVar("Lumetri HSL Secondary", "Key softness", "Lumetri HSL Secondary: Key softness", ITimeOfDay::PARAM_LUMETRI_HSL_SOFTNESS, ITimeOfDay::TYPE_FLOAT, 0.1f, 0.0f, 1.0f);
+	AddVar("Lumetri HSL Secondary", "Show mask (0 or 1)", "Lumetri HSL Secondary: Show mask (0 or 1)", ITimeOfDay::PARAM_LUMETRI_HSL_SHOW_MASK, ITimeOfDay::TYPE_FLOAT, 0.0f, 0.0f, 1.0f);
+	AddVar("Lumetri HSL Secondary", "Hue shift", "Lumetri HSL Secondary: Hue shift", ITimeOfDay::PARAM_LUMETRI_HSL_HUE_SHIFT, ITimeOfDay::TYPE_FLOAT, 0.0f, -180.0f, 180.0f);
+	AddVar("Lumetri HSL Secondary", "Saturation", "Lumetri HSL Secondary: Saturation", ITimeOfDay::PARAM_LUMETRI_HSL_SATURATION, ITimeOfDay::TYPE_FLOAT, 0.0f, -1.0f, 1.0f);
+	AddVar("Lumetri HSL Secondary", "Luminance", "Lumetri HSL Secondary: Luminance", ITimeOfDay::PARAM_LUMETRI_HSL_LUMINANCE, ITimeOfDay::TYPE_FLOAT, 0.0f, -1.0f, 1.0f);
+	AddVar("Lumetri HSL Secondary", "Denoise", "Lumetri HSL Secondary: Denoise", ITimeOfDay::PARAM_LUMETRI_HSL_DENOISE, ITimeOfDay::TYPE_FLOAT, 0.0f, 0.0f, 1.0f);
+	AddVar("Lumetri HSL Secondary", "Blur", "Lumetri HSL Secondary: Blur", ITimeOfDay::PARAM_LUMETRI_HSL_BLUR, ITimeOfDay::TYPE_FLOAT, 0.0f, 0.0f, 1.0f);
+	AddVar("Lumetri Log", "Profile (0 off, 1 Cineon, 2 ACEScct, 3 S-Log3)", "Lumetri Log: Profile (0 off, 1 Cineon, 2 ACEScct, 3 S-Log3)", ITimeOfDay::PARAM_LOG_PROFILE, ITimeOfDay::TYPE_FLOAT, 0.0f, 0.0f, 3.0f);
+	AddVar("Lumetri Log", "Exposure (stops)", "Lumetri Log: Exposure (stops)", ITimeOfDay::PARAM_LOG_EXPOSURE, ITimeOfDay::TYPE_FLOAT, 0.0f, -5.0f, 5.0f);
+	AddVar("Lumetri Log", "Contrast", "Lumetri Log: Contrast", ITimeOfDay::PARAM_LOG_CONTRAST, ITimeOfDay::TYPE_FLOAT, 0.0f, -1.0f, 1.0f);
+	AddVar("Lumetri Log", "Saturation", "Lumetri Log: Saturation", ITimeOfDay::PARAM_LOG_SATURATION, ITimeOfDay::TYPE_FLOAT, 0.0f, -1.0f, 1.0f);
+	AddVar("Lumetri Log", "Show flat log (0 or 1)", "Lumetri Log: Show flat log (0 or 1)", ITimeOfDay::PARAM_LOG_VIEW, ITimeOfDay::TYPE_FLOAT, 0.0f, 0.0f, 1.0f);
 
 	AddVar("Advanced", "", "Ocean fog color", ITimeOfDay::PARAM_OCEANFOG_COLOR, ITimeOfDay::TYPE_COLOR, 29.0f * fRecip255, 102.0f * fRecip255, 141.0f * fRecip255);
 	AddVar("Advanced", "", "Ocean fog color multiplier", ITimeOfDay::PARAM_OCEANFOG_COLOR_MULTIPLIER, ITimeOfDay::TYPE_FLOAT, 1.0f, 0.0f, 1.0f);
@@ -630,7 +684,10 @@ void CEnvironmentPreset::Serialize(Serialization::IArchive& ar)
 			for (size_t i = 0; i < ITimeOfDay::PARAM_TOTAL; ++i)
 			{
 				CTimeOfDayVariable& var = *m_variables.GetVar(static_cast<ITimeOfDay::ETimeOfDayParamID>(i));
-				ar(var, "var");
+				CTimeOfDayVariable loaded = var; // LUMETRI_PICKER
+				ar(loaded, "var");
+				if (loaded.GetId() == var.GetId())
+					var = loaded;
 			}
 			//Root node is for XML-header only. PropertyTree will have no root node
 			ar(m_constants, "Constants");

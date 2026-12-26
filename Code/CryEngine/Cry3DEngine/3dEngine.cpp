@@ -302,6 +302,11 @@ C3DEngine::C3DEngine(ISystem* pSystem)
 	m_nightSkyZenithCol = Vec3(0, 0, 0);
 	m_nightSkyZenithColShift = 0;
 	m_nightSkyStarIntensity = 0;
+	for (Vec3& value : m_vLumetriBasic) value = Vec3(0, 0, 0); // LUMETRI_BASIC
+	for (Vec3& value : m_vLumetriFx) value = Vec3(0, 0, 0); // LUMETRI_CREATIVE
+	for (Vec3& value : m_vLumetriGrade) value = Vec3(0, 0, 0); // LUMETRI_WHEELS
+	m_vLumetriCurves = Vec3(0, 0, 0); // LUMETRI_CURVES
+	for (Vec3& value : m_vLumetriLog) value = Vec3(0, 0, 0); // LUMETRI_LOG
 	m_moonDirection = Vec3(0, 0, 0);
 	m_nightMoonCol = Vec3(0, 0, 0);
 	m_nightMoonSize = 0;
@@ -4478,6 +4483,75 @@ void C3DEngine::SetGlobalParameter(E3DEngineParameter param, const Vec3& v)
 		m_fPhotoFilterColorDensity = fValue;
 		SetPostEffectParam("ColorGrading_PhotoFilterColorDensity", m_fPhotoFilterColorDensity);
 		break;
+	case E3DPARAM_LUMETRI_BASIC0:
+		m_vLumetriBasic[0] = v;
+		break;
+	case E3DPARAM_LUMETRI_BASIC1:
+		m_vLumetriBasic[1] = v;
+		break;
+	case E3DPARAM_LUMETRI_BASIC2:
+		m_vLumetriBasic[2] = v;
+		break;
+	case E3DPARAM_LUMETRI_CREATIVE0:
+		m_vLumetriFx[0] = v;
+		break;
+	case E3DPARAM_LUMETRI_CREATIVE1:
+		m_vLumetriFx[1] = v;
+		break;
+	case E3DPARAM_LUMETRI_CREATIVE2:
+		m_vLumetriFx[2] = v;
+		break;
+	case E3DPARAM_LUMETRI_VIGNETTE0:
+		m_vLumetriFx[3] = v;
+		break;
+	case E3DPARAM_LUMETRI_VIGNETTE1:
+		m_vLumetriFx[4] = v;
+		break;
+	case E3DPARAM_LUMETRI_WHEEL_SHADOW:
+		m_vLumetriGrade[0] = v;
+		break;
+	case E3DPARAM_LUMETRI_WHEEL_MID:
+		m_vLumetriGrade[1] = v;
+		break;
+	case E3DPARAM_LUMETRI_WHEEL_HIGH:
+		m_vLumetriGrade[2] = v;
+		break;
+	case E3DPARAM_LUMETRI_WHEEL_INT:
+		m_vLumetriGrade[3] = v;
+		break;
+	case E3DPARAM_LUMETRI_WHEEL_LUMA:
+		m_vLumetriGrade[4] = v;
+		break;
+	case E3DPARAM_LUMETRI_WHEEL_BAL:
+		m_vLumetriGrade[5] = v;
+		break;
+	case E3DPARAM_LUMETRI_HSL0:
+		m_vLumetriGrade[6] = v;
+		break;
+	case E3DPARAM_LUMETRI_HSL1:
+		m_vLumetriGrade[7] = v;
+		break;
+	case E3DPARAM_LUMETRI_HSL2:
+		m_vLumetriGrade[8] = v;
+		break;
+	case E3DPARAM_LUMETRI_HSL3:
+		m_vLumetriGrade[9] = v;
+		break;
+	case E3DPARAM_LUMETRI_HSL4:
+		m_vLumetriGrade[10] = v;
+		break;
+	case E3DPARAM_LUMETRI_CURVES:
+		m_vLumetriCurves = v;
+		break;
+	case E3DPARAM_LUMETRI_LOG0:
+		m_vLumetriLog[0] = v;
+		break;
+	case E3DPARAM_LUMETRI_LOG1:
+		m_vLumetriLog[1] = v;
+		break;
+	case E3DPARAM_LUMETRI_LOG2:
+		m_vLumetriLog[2] = v;
+		break;
 	case E3DPARAM_COLORGRADING_FILTERS_GRAIN:
 		m_fGrainAmount = fValue;
 		SetPostEffectParam("ColorGrading_GrainAmount", m_fGrainAmount);
@@ -4748,6 +4822,75 @@ void C3DEngine::GetGlobalParameter(E3DEngineParameter param, Vec3& v)
 		break;
 	case E3DPARAM_COLORGRADING_FILTERS_PHOTOFILTER_DENSITY:
 		v = Vec3(m_fPhotoFilterColorDensity, 0, 0);
+		break;
+	case E3DPARAM_LUMETRI_BASIC0:
+		v = m_vLumetriBasic[0];
+		break;
+	case E3DPARAM_LUMETRI_BASIC1:
+		v = m_vLumetriBasic[1];
+		break;
+	case E3DPARAM_LUMETRI_BASIC2:
+		v = m_vLumetriBasic[2];
+		break;
+	case E3DPARAM_LUMETRI_CREATIVE0:
+		v = m_vLumetriFx[0];
+		break;
+	case E3DPARAM_LUMETRI_CREATIVE1:
+		v = m_vLumetriFx[1];
+		break;
+	case E3DPARAM_LUMETRI_CREATIVE2:
+		v = m_vLumetriFx[2];
+		break;
+	case E3DPARAM_LUMETRI_VIGNETTE0:
+		v = m_vLumetriFx[3];
+		break;
+	case E3DPARAM_LUMETRI_VIGNETTE1:
+		v = m_vLumetriFx[4];
+		break;
+	case E3DPARAM_LUMETRI_WHEEL_SHADOW:
+		v = m_vLumetriGrade[0];
+		break;
+	case E3DPARAM_LUMETRI_WHEEL_MID:
+		v = m_vLumetriGrade[1];
+		break;
+	case E3DPARAM_LUMETRI_WHEEL_HIGH:
+		v = m_vLumetriGrade[2];
+		break;
+	case E3DPARAM_LUMETRI_WHEEL_INT:
+		v = m_vLumetriGrade[3];
+		break;
+	case E3DPARAM_LUMETRI_WHEEL_LUMA:
+		v = m_vLumetriGrade[4];
+		break;
+	case E3DPARAM_LUMETRI_WHEEL_BAL:
+		v = m_vLumetriGrade[5];
+		break;
+	case E3DPARAM_LUMETRI_HSL0:
+		v = m_vLumetriGrade[6];
+		break;
+	case E3DPARAM_LUMETRI_HSL1:
+		v = m_vLumetriGrade[7];
+		break;
+	case E3DPARAM_LUMETRI_HSL2:
+		v = m_vLumetriGrade[8];
+		break;
+	case E3DPARAM_LUMETRI_HSL3:
+		v = m_vLumetriGrade[9];
+		break;
+	case E3DPARAM_LUMETRI_HSL4:
+		v = m_vLumetriGrade[10];
+		break;
+	case E3DPARAM_LUMETRI_CURVES:
+		v = m_vLumetriCurves;
+		break;
+	case E3DPARAM_LUMETRI_LOG0:
+		v = m_vLumetriLog[0];
+		break;
+	case E3DPARAM_LUMETRI_LOG1:
+		v = m_vLumetriLog[1];
+		break;
+	case E3DPARAM_LUMETRI_LOG2:
+		v = m_vLumetriLog[2];
 		break;
 	case E3DPARAM_COLORGRADING_FILTERS_GRAIN:
 		v = Vec3(m_fGrainAmount, 0, 0);

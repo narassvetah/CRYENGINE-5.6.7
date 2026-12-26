@@ -1467,6 +1467,137 @@ v2f_cch CombineColorGradingWithColorChartVS(a2v_cch IN)
 	return OUT;
 }
 
+// LUMETRI_BASIC begin. All zeros = no change.
+float4 LumetriBasic0; // exposure, contrast, highlights
+float4 LumetriBasic1; // shadows, whites, blacks
+float4 LumetriBasic2; // temperature, tint, saturation
+
+float3 LumetriBasicCorrection(float3 c)
+{
+	const float3 lumW = float3(0.2126, 0.7152, 0.0722);
+
+	// white balance and exposure in approximate linear space
+	float3 lin = pow(saturate(c), 2.2);
+	float3 wb = float3(1.0 + 0.25 * LumetriBasic2.x, 1.0 - 0.25 * LumetriBasic2.y, 1.0 - 0.25 * LumetriBasic2.x);
+	wb /= dot(wb, lumW);
+	lin *= wb * exp2(LumetriBasic0.x);
+	c = pow(saturate(lin), 1.0 / 2.2);
+
+	// tonal ranges
+	float l = dot(c, lumW);
+	float il = 1.0 - l;
+	float delta = LumetriBasic0.z * 0.12 * 6.75 * l * l * il
+	            + LumetriBasic1.x * 0.12 * 6.75 * l * il * il
+	            + LumetriBasic1.y * 0.2 * l * l * l * l
+	            + LumetriBasic1.z * 0.2 * il * il * il * il;
+	c = saturate(c + delta);
+
+	// contrast
+	float k = LumetriBasic0.y;
+	float3 target = k >= 0.0 ? c * c * (3.0 - 2.0 * c) : float3(0.5, 0.5, 0.5);
+	c = lerp(c, target, k >= 0.0 ? k : -0.5 * k);
+
+	// saturation
+	float luma = dot(c, lumW);
+	return saturate(lerp(float3(luma, luma, luma), c, 1.0 + LumetriBasic2.z));
+}
+// LUMETRI_BASIC end
+
+// LUMETRI_CREATIVE begin
+Texture2D lumetriInputLut : register(t4);
+Texture2D lumetriLookA    : register(t5);
+Texture2D lumetriLookB    : register(t6);
+float4 LumetriCreative0; // input slot, look A slot, look B slot
+float4 LumetriCreative1; // blend, intensity, faded film
+float4 LumetriCreative2; // vibrance, saturation
+
+float3 LumetriLut(Texture2D lut, float3 color)
+{
+	half3 result = color;
+	TexColorChart2D(lut, mergedChartSampler, result);
+	return result;
+}
+
+float3 LumetriCreativeLook(float3 c)
+{
+	float3 look = lerp(LumetriLut(lumetriLookA, c), LumetriLut(lumetriLookB, c), LumetriCreative1.x);
+	c = lerp(c, look, LumetriCreative1.y);
+
+	// faded film: lifted blacks, softer whites
+	c = c * (1.0 - 0.2 * LumetriCreative1.z) + 0.12 * LumetriCreative1.z;
+
+	const float3 lumW = float3(0.2126, 0.7152, 0.0722);
+	float luma = dot(c, lumW);
+	float chroma = max(c.r, max(c.g, c.b)) - min(c.r, min(c.g, c.b));
+	float amount = (1.0 + LumetriCreative2.x * (1.0 - chroma)) * (1.0 + LumetriCreative2.y);
+	return saturate(lerp(float3(luma, luma, luma), c, amount));
+}
+// LUMETRI_CREATIVE end
+
+// LUMETRI_WHEELS begin
+float4 LumetriWheel[6]; // shadows, midtones, highlights colors; intensities; brightness; balance
+
+float3 LumetriColorWheels(float3 c)
+{
+	const float3 lumW = float3(0.2126, 0.7152, 0.0722);
+	float l = saturate(dot(c, lumW) - 0.25 * LumetriWheel[5].x);
+	float wS = (1.0 - l) * (1.0 - l);
+	float wH = l * l;
+	float wM = 2.0 * l * (1.0 - l);
+
+	// only the chroma of the picked color tints, so white or grey is neutral
+	float3 tS = (LumetriWheel[0].rgb - dot(LumetriWheel[0].rgb, lumW)) * LumetriWheel[3].x;
+	float3 tM = (LumetriWheel[1].rgb - dot(LumetriWheel[1].rgb, lumW)) * LumetriWheel[3].y;
+	float3 tH = (LumetriWheel[2].rgb - dot(LumetriWheel[2].rgb, lumW)) * LumetriWheel[3].z;
+
+	c += 0.5 * (tS * wS + tM * wM + tH * wH);
+	c += 0.15 * (LumetriWheel[4].x * wS + LumetriWheel[4].y * wM + LumetriWheel[4].z * wH);
+	return saturate(c);
+}
+// LUMETRI_WHEELS end
+
+// LUMETRI_CURVES begin
+Texture2D lumetriCurveTex : register(t7);
+float4 LumetriCurveInfo; // x = curves enabled
+
+float LumetriCurve(float row, float x)
+{
+	float2 uv = float2(saturate(x) * (255.0 / 256.0) + 0.5 / 256.0, (row + 0.5) / 8.0);
+	return lumetriCurveTex.SampleLevel(mergedChartSampler, uv, 0).r;
+}
+
+float3 LumetriCurves(float3 c)
+{
+	if (LumetriCurveInfo.x < 0.5)
+		return c;
+
+	// per channel curves, then the master curve
+	c = float3(LumetriCurve(1, c.r), LumetriCurve(2, c.g), LumetriCurve(3, c.b));
+	c = float3(LumetriCurve(0, c.r), LumetriCurve(0, c.g), LumetriCurve(0, c.b));
+
+	float mx = max(c.r, max(c.g, c.b));
+	float d = mx - min(c.r, min(c.g, c.b));
+	float h = 0.0;
+	if (d > 0.00001)
+	{
+		if (mx == c.r)      h = (c.g - c.b) / d;
+		else if (mx == c.g) h = (c.b - c.r) / d + 2.0;
+		else                h = (c.r - c.g) / d + 4.0;
+		h = frac(h / 6.0);
+	}
+	float s = mx > 0.00001 ? d / mx : 0.0;
+	float luma = dot(c, float3(0.2126, 0.7152, 0.0722));
+
+	// 0.5 is stored as 128/255, so subtract exactly that to stay neutral
+	float newH = frac(h + (LumetriCurve(4, h) - 128.0 / 255.0));
+	float newS = saturate(s * (LumetriCurve(5, h) * (255.0 / 128.0)) * (LumetriCurve(7, luma) * (255.0 / 128.0)));
+	float newV = saturate(mx * (1.0 + (LumetriCurve(6, h) - 128.0 / 255.0) * s));
+
+	float3 p = abs(frac(newH + float3(1.0, 2.0 / 3.0, 1.0 / 3.0)) * 6.0 - 3.0);
+	return newV * lerp(float3(1.0, 1.0, 1.0), saturate(p - 1.0), newS);
+}
+// LUMETRI_CURVES end
+
 pixout CombineColorGradingWithColorChartPS(v2f_cch IN)
 {
 	pixout OUT;
@@ -1497,6 +1628,12 @@ pixout CombineColorGradingWithColorChartPS(v2f_cch IN)
 
 #endif
 
+
+  col.xyz = LumetriLut(lumetriInputLut, col.xyz); // LUMETRI_CREATIVE
+  col.xyz = LumetriBasicCorrection(col.xyz); // LUMETRI_BASIC
+  col.xyz = LumetriCreativeLook(col.xyz); // LUMETRI_CREATIVE
+  col.xyz = LumetriCurves(col.xyz); // LUMETRI_CURVES
+  col.xyz = LumetriColorWheels(col.xyz); // LUMETRI_WHEELS
 
   TexColorChart2D(mergedChartTex, mergedChartSampler, col.xyz);
   OUT.Color = col;

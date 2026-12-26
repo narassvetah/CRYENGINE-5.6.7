@@ -892,6 +892,11 @@ public:
 	float m_fSaturation;
 	Vec4  m_pPhotoFilterColor;
 	float m_fPhotoFilterColorDensity;
+	Vec3  m_vLumetriBasic[3]; // LUMETRI_BASIC
+	Vec3  m_vLumetriFx[5]; // LUMETRI_CREATIVE
+	Vec3  m_vLumetriGrade[11]; // LUMETRI_WHEELS
+	Vec3  m_vLumetriCurves; // LUMETRI_CURVES
+	Vec3  m_vLumetriLog[3]; // LUMETRI_LOG
 	float m_fGrainAmount;
 	float m_fSunSpecMult;
 

@@ -1,3 +1,4 @@
+// LUMETRI_PICKER
 // Copyright 2001-2019 Crytek GmbH / Crytek Group. All rights reserved.
 
 #include "StdAfx.h"
@@ -101,6 +102,14 @@ void CColorGradingStage::Init()
 	}
 }
 
+// LUMETRI_CREATIVE begin
+CTexture* CColorGradingStage::GetLumetriLut(float textureId)
+{
+	CTexture* pTexture = textureId > 0.5f ? CTexture::GetByID(int(textureId + 0.5f)) : nullptr;
+	return pTexture ? pTexture : m_pChartIdentity.get();
+}
+// LUMETRI_CREATIVE end
+
 void CColorGradingStage::PreparePrimitives(const SColorGradingMergeParams& mergeParams)
 {
 	if (!m_pMergedLayer || !m_pFinalMergedTexture || m_slicesVertexBuffer == ~0u)
@@ -193,6 +202,16 @@ void CColorGradingStage::PreparePrimitives(const SColorGradingMergeParams& merge
 		m_colorGradingPrimitive.SetCustomVertexStream(m_slicesVertexBuffer, EDefaultInputLayouts::P3F_C4B_T2F, sizeof(SVF_P3F_C4B_T2F));
 		m_colorGradingPrimitive.SetDrawInfo(eptTriangleList, 0, 0, 6 * IColorGradingCtrl::s_colorChartSize);
 		m_colorGradingPrimitive.SetTexture(0, m_pChartToUse);
+
+		// LUMETRI_CREATIVE
+		Vec3 creative0(0.0f, 0.0f, 0.0f);
+		gEnv->p3DEngine->GetGlobalParameter(E3DPARAM_LUMETRI_CREATIVE0, creative0);
+		m_colorGradingPrimitive.SetTexture(4, GetLumetriLut(creative0.x));
+		m_colorGradingPrimitive.SetTexture(5, GetLumetriLut(creative0.y));
+		m_colorGradingPrimitive.SetTexture(6, GetLumetriLut(creative0.z));
+		Vec3 curveInfo(0.0f, 0.0f, 0.0f); // LUMETRI_CURVES
+		gEnv->p3DEngine->GetGlobalParameter(E3DPARAM_LUMETRI_CURVES, curveInfo);
+		m_colorGradingPrimitive.SetTexture(7, GetLumetriLut(curveInfo.x));
 		m_colorGradingPrimitive.Compile(m_colorGradingPass);
 
 		auto& constantManager = m_colorGradingPrimitive.GetConstantManager();
@@ -212,6 +231,67 @@ void CColorGradingStage::PreparePrimitives(const SColorGradingMergeParams& merge
 		constantManager.SetNamedConstant(pParamName3, mergeParams.pSelectiveColor[0], eHWSC_Pixel);
 		constantManager.SetNamedConstant(pParamName4, mergeParams.pSelectiveColor[1], eHWSC_Pixel);
 		constantManager.SetNamedConstantArray(pParamMatrix, mergeParams.pColorMatrix, 3, eHWSC_Pixel);
+
+		// LUMETRI_BASIC
+		static CCryNameR pLumetri0("LumetriBasic0");
+		Vec3 lumetri0(0.0f, 0.0f, 0.0f);
+		gEnv->p3DEngine->GetGlobalParameter(E3DPARAM_LUMETRI_BASIC0, lumetri0);
+		constantManager.SetNamedConstant(pLumetri0, Vec4(lumetri0, 0.0f), eHWSC_Pixel);
+		static CCryNameR pLumetri1("LumetriBasic1");
+		Vec3 lumetri1(0.0f, 0.0f, 0.0f);
+		gEnv->p3DEngine->GetGlobalParameter(E3DPARAM_LUMETRI_BASIC1, lumetri1);
+		constantManager.SetNamedConstant(pLumetri1, Vec4(lumetri1, 0.0f), eHWSC_Pixel);
+		static CCryNameR pLumetri2("LumetriBasic2");
+		Vec3 lumetri2(0.0f, 0.0f, 0.0f);
+		gEnv->p3DEngine->GetGlobalParameter(E3DPARAM_LUMETRI_BASIC2, lumetri2);
+		constantManager.SetNamedConstant(pLumetri2, Vec4(lumetri2, 0.0f), eHWSC_Pixel);
+		static CCryNameR pCreative0("LumetriCreative0");
+		constantManager.SetNamedConstant(pCreative0, Vec4(creative0, 0.0f), eHWSC_Pixel);
+		static CCryNameR pCreative1("LumetriCreative1");
+		Vec3 creative1(0.0f, 0.0f, 0.0f);
+		gEnv->p3DEngine->GetGlobalParameter(E3DPARAM_LUMETRI_CREATIVE1, creative1);
+		constantManager.SetNamedConstant(pCreative1, Vec4(creative1, 0.0f), eHWSC_Pixel);
+		static CCryNameR pCreative2("LumetriCreative2");
+		Vec3 creative2(0.0f, 0.0f, 0.0f);
+		gEnv->p3DEngine->GetGlobalParameter(E3DPARAM_LUMETRI_CREATIVE2, creative2);
+		constantManager.SetNamedConstant(pCreative2, Vec4(creative2, 0.0f), eHWSC_Pixel);
+
+		// LUMETRI_WHEELS
+		Vec4 lumetriWheel[6];
+		{
+			Vec3 value(0.0f, 0.0f, 0.0f);
+			gEnv->p3DEngine->GetGlobalParameter(E3DPARAM_LUMETRI_WHEEL_SHADOW, value);
+			lumetriWheel[0] = Vec4(value, 0.0f);
+		}
+		{
+			Vec3 value(0.0f, 0.0f, 0.0f);
+			gEnv->p3DEngine->GetGlobalParameter(E3DPARAM_LUMETRI_WHEEL_MID, value);
+			lumetriWheel[1] = Vec4(value, 0.0f);
+		}
+		{
+			Vec3 value(0.0f, 0.0f, 0.0f);
+			gEnv->p3DEngine->GetGlobalParameter(E3DPARAM_LUMETRI_WHEEL_HIGH, value);
+			lumetriWheel[2] = Vec4(value, 0.0f);
+		}
+		{
+			Vec3 value(0.0f, 0.0f, 0.0f);
+			gEnv->p3DEngine->GetGlobalParameter(E3DPARAM_LUMETRI_WHEEL_INT, value);
+			lumetriWheel[3] = Vec4(value, 0.0f);
+		}
+		{
+			Vec3 value(0.0f, 0.0f, 0.0f);
+			gEnv->p3DEngine->GetGlobalParameter(E3DPARAM_LUMETRI_WHEEL_LUMA, value);
+			lumetriWheel[4] = Vec4(value, 0.0f);
+		}
+		{
+			Vec3 value(0.0f, 0.0f, 0.0f);
+			gEnv->p3DEngine->GetGlobalParameter(E3DPARAM_LUMETRI_WHEEL_BAL, value);
+			lumetriWheel[5] = Vec4(value, 0.0f);
+		}
+		static CCryNameR lumetriWheelName("LumetriWheel");
+		constantManager.SetNamedConstantArray(lumetriWheelName, lumetriWheel, 6, eHWSC_Pixel);
+		static CCryNameR lumetriCurveName("LumetriCurveInfo"); // LUMETRI_CURVES
+		constantManager.SetNamedConstant(lumetriCurveName, Vec4(curveInfo.x > 0.5f ? 1.0f : 0.0f, 0.0f, 0.0f, 0.0f), eHWSC_Pixel);
 
 		constantManager.EndNamedConstantUpdate(&m_colorGradingPass.GetViewport(), m_graphicsPipeline.GetCurrentRenderView());
 

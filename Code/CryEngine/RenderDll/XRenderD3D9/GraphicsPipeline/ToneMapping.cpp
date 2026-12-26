@@ -42,7 +42,22 @@ void CToneMappingStage::Execute()
 	int featureMask = ((int)bSunShaftsEnabled << 1) | ((int)bColorGradingEnabled << 2) | ((int)bBloomEnabled << 3) |
 	                  ((CRenderer::CV_r_HDREyeAdaptationMode & 0xF) << 5) | ((CRenderer::CV_r_HDRDebug & 0xF) << 9);
 
-	if (m_passToneMapping.IsDirty(featureMask, pSunShaftsTex->GetTextureID(), pColorChartTex->GetTextureID(), CRendererResources::s_ptexCurLumTexture->GetTextureID()))
+	// LUMETRI_LOG
+	Vec4 lumetriLog[3];
+	for (int i = 0; i < 3; ++i)
+	{
+		Vec3 value(0.0f, 0.0f, 0.0f);
+		gEnv->p3DEngine->GetGlobalParameter(E3DEngineParameter(E3DPARAM_LUMETRI_LOG0 + i), value);
+		lumetriLog[i] = Vec4(value, 0.0f);
+	}
+	CTexture* pLogLut = lumetriLog[2].x > 0.5f ? CTexture::GetByID(int(lumetriLog[2].x + 0.5f)) : nullptr;
+	if (!pLogLut)
+	{
+		pLogLut = CRendererResources::s_ptexBlack;
+		lumetriLog[2].y = 0.0f;
+	}
+
+	if (m_passToneMapping.IsDirty(featureMask, pSunShaftsTex->GetTextureID(), pColorChartTex->GetTextureID(), CRendererResources::s_ptexCurLumTexture->GetTextureID(), pLogLut->GetTextureID()))
 	{
 		uint64 rtMask = 0;
 		if (CRenderer::CV_r_HDREyeAdaptationMode == 2)
@@ -75,6 +90,7 @@ void CToneMappingStage::Execute()
 		m_passToneMapping.SetTexture(7, CRendererResources::s_ptexVignettingMap);
 		m_passToneMapping.SetTexture(8, pColorChartTex);
 		m_passToneMapping.SetTexture(9, pSunShaftsTex);
+		m_passToneMapping.SetTexture(10, pLogLut); // LUMETRI_LOG
 		m_passToneMapping.SetRequireWorldPos(true);
 		m_passToneMapping.SetRequirePerViewConstantBuffer(true);
 	}
@@ -106,6 +122,8 @@ void CToneMappingStage::Execute()
 		shaftsSunCol = Vec4(sunColor * sunShaftParams[1].z, 1);
 	}
 	m_passToneMapping.SetConstant(shaftsSunColName, shaftsSunCol, eHWSC_Pixel);
+	static CCryNameR lumetriLogName("LumetriLog"); // LUMETRI_LOG
+	m_passToneMapping.SetConstantArray(lumetriLogName, lumetriLog, 3, eHWSC_Pixel);
 
 	m_passToneMapping.Execute();
 

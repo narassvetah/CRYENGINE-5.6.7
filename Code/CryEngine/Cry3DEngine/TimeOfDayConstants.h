@@ -3,6 +3,7 @@
 #pragma once
 
 #include <Cry3DEngine/ITimeOfDay.h>
+#include <Cry3DEngine/LumetriCurves.h> // LUMETRI_CURVES
 
 //Environment preset settings, that are not dependent of time change
 
@@ -62,6 +63,25 @@ struct TotalIllumAdvImpl : public ITimeOfDay::TotalIllumAdv
 	void Serialize(Serialization::IArchive& ar);
 };
 
+// LUMETRI_PICKER
+struct SLumetriLookKey
+{
+	float  hour = 12.0f;
+	float  intensity = 1.0f;
+	string file;
+
+	void Serialize(Serialization::IArchive& ar);
+};
+
+struct SLumetriLuts
+{
+	string                       inputLut;
+	string                       logLut; // LUMETRI_LOG
+	std::vector<SLumetriLookKey> keys;
+
+	void Serialize(Serialization::IArchive& ar);
+};
+
 struct STimeOfDayConstants : public ITimeOfDay::IConstants
 {
 	STimeOfDayConstants();
@@ -74,6 +94,7 @@ struct STimeOfDayConstants : public ITimeOfDay::IConstants
 	virtual ITimeOfDay::ColorGrading& GetColorGradingParams() override;
 	virtual ITimeOfDay::TotalIllum& GetTotalIlluminationParams() override;
 	virtual ITimeOfDay::TotalIllumAdv& GetTotalIlluminationAdvParams() override;
+	virtual SLumetriCurves& GetLumetriCurves() override { return curves; }
 
 	virtual void Serialize(Serialization::IArchive& ar) override;
 	virtual void Reset() override;
@@ -86,4 +107,6 @@ struct STimeOfDayConstants : public ITimeOfDay::IConstants
 	ColorGradingImpl  colorGrading;
 	TotalIllumImpl    totalIllumination;
 	TotalIllumAdvImpl totalIlluminationAdvanced;
+	SLumetriLuts      lumetri;
+	SLumetriCurves    curves;
 };

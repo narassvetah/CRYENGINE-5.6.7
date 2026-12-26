@@ -254,6 +254,43 @@ half ComputeExposure(float fIlluminance)
 	return (LIGHT_UNIT_SCALE / 1.2f) * rcp(maxLum);
 }
 
+// LUMETRI_LOG begin
+float4 LumetriLog[3]; // (profile, exposure, contrast) (saturation, flat view) (lut id, lut size)
+Texture2D lumetriLogLutTex : register(t10);
+SamplerState linearClampSS : register(s0);
+
+float3 LumetriLogEncode(float3 x, int profile)
+{
+	x = max(x, 0.0);
+	if (profile == 1) // Cineon
+		return (685.0 + 300.0 * log10(x * (1.0 - 0.0108) + 0.0108)) / 1023.0;
+	if (profile == 2) // ACEScct
+		return x <= 0.0078125 ? 10.5402377 * x + 0.0729055 : (log2(max(x, 0.0078125)) + 9.72) / 17.52;
+	// S-Log3
+	return x >= 0.01125 ? (420.0 + log10((x + 0.01) / 0.19) * 261.5) / 1023.0 : (x * (171.2103 - 95.0) / 0.01125 + 95.0) / 1023.0;
+}
+
+float3 LumetriLogDecode(float3 y, int profile)
+{
+	if (profile == 1)
+		return max((pow(10.0, (y * 1023.0 - 685.0) / 300.0) - 0.0108) / (1.0 - 0.0108), 0.0);
+	if (profile == 2)
+		return y <= 0.1552511 ? max((y - 0.0729055) / 10.5402377, 0.0) : exp2(y * 17.52 - 9.72);
+	return y >= 171.2103 / 1023.0 ? pow(10.0, (y * 1023.0 - 420.0) / 261.5) * 0.19 - 0.01 : max((y * 1023.0 - 95.0) * 0.01125 / (171.2103 - 95.0), 0.0);
+}
+
+float3 LumetriLogLookup(float3 v, float n)
+{
+	float3 p = saturate(v) * (n - 1.0);
+	float slice = floor(p.b);
+	float2 uv = float2((slice * n + p.r + 0.5) / (n * n), (p.g + 0.5) / n);
+	float3 a = lumetriLogLutTex.SampleLevel(linearClampSS, uv, 0).rgb;
+	uv.x = (min(slice + 1.0, n - 1.0) * n + p.r + 0.5) / (n * n);
+	float3 b = lumetriLogLutTex.SampleLevel(linearClampSS, uv, 0).rgb;
+	return lerp(a, b, p.b - slice);
+}
+// LUMETRI_LOG end
+
 half3 FilmMapping( in vert2frag IN, in half3 cScene, in half3 cBloom, in half3 vAdaptedLum, in half fVignetting )
 {
 	// Compute exposure
@@ -272,6 +309,23 @@ half3 FilmMapping( in vert2frag IN, in half3 cScene, in half3 cBloom, in half3 v
 	half fLuminance = GetLuminance(cColor);
 	cColor = fLuminance + HDRColorBalance.a * ( cColor - fLuminance );	// saturation
 	cColor *= HDRColorBalance.rgb;	// color balance
+	// LUMETRI_LOG: grade the HDR image in log space before the tone curve
+	int logProfile = (int)(LumetriLog[0].x + 0.5);
+	if (logProfile > 0)
+	{
+		float3 logColor = LumetriLogEncode(cColor * exp2(LumetriLog[0].y), logProfile);
+		float pivot = LumetriLogEncode(float3(0.18, 0.18, 0.18), logProfile).x;
+		logColor = (logColor - pivot) * (1.0 + LumetriLog[0].z) + pivot;
+		float logLuma = dot(logColor, float3(0.2126, 0.7152, 0.0722));
+		logColor = saturate(lerp(float3(logLuma, logLuma, logLuma), logColor, 1.0 + LumetriLog[1].x));
+
+		if (LumetriLog[1].y > 0.5)
+			return logColor;
+		if (LumetriLog[2].y > 1.5)
+			return LumetriLogLookup(logColor, LumetriLog[2].y);
+		cColor = LumetriLogDecode(logColor, logProfile);
+	}
+
 
 	// Filmic response curve as proposed by J. Hable
 	half4 c = half4(max(cColor, 0), HDRFilmCurve.w);
@@ -348,7 +402,6 @@ Texture2D vignettingTex    : register(t7); // ?x?
 Texture2D colorChartTex    : register(t8); // ?x?
 Texture2D sunShaftsTex     : register(t9); // WxH full or half res
 
-SamplerState linearClampSS : register(s0);
 
 pixout HDRFinalScenePS(vert2frag IN)
 {

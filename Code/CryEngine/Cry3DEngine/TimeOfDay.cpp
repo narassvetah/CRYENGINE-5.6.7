@@ -1,9 +1,11 @@
+// LUMETRI_PICKER
 // Copyright 2001-2019 Crytek GmbH / Crytek Group. All rights reserved.
 
 #include "StdAfx.h"
 #include "TimeOfDay.h"
 
 #include "EnvironmentPreset.h"
+#include "TimeOfDayConstants.h"
 #include "terrain_water.h"
 
 #include <CryCore/StlUtils.h>
@@ -164,6 +166,57 @@ SERIALIZATION_ENUM_DEFAULTNAME(PARAM_COLORGRADING_FILTERS_PHOTOFILTER_DENSITY)
 
 SERIALIZATION_ENUM_DEFAULTNAME(PARAM_COLORGRADING_DOF_FOCUSRANGE)
 SERIALIZATION_ENUM_DEFAULTNAME(PARAM_COLORGRADING_DOF_BLURAMOUNT)
+SERIALIZATION_ENUM_DEFAULTNAME(PARAM_LUMETRI_EXPOSURE)
+SERIALIZATION_ENUM_DEFAULTNAME(PARAM_LUMETRI_CONTRAST)
+SERIALIZATION_ENUM_DEFAULTNAME(PARAM_LUMETRI_HIGHLIGHTS)
+SERIALIZATION_ENUM_DEFAULTNAME(PARAM_LUMETRI_SHADOWS)
+SERIALIZATION_ENUM_DEFAULTNAME(PARAM_LUMETRI_WHITES)
+SERIALIZATION_ENUM_DEFAULTNAME(PARAM_LUMETRI_BLACKS)
+SERIALIZATION_ENUM_DEFAULTNAME(PARAM_LUMETRI_TEMPERATURE)
+SERIALIZATION_ENUM_DEFAULTNAME(PARAM_LUMETRI_TINT)
+SERIALIZATION_ENUM_DEFAULTNAME(PARAM_LUMETRI_SATURATION)
+SERIALIZATION_ENUM_DEFAULTNAME(PARAM_LUMETRI_INPUT_LUT)
+SERIALIZATION_ENUM_DEFAULTNAME(PARAM_LUMETRI_LOOK_A)
+SERIALIZATION_ENUM_DEFAULTNAME(PARAM_LUMETRI_LOOK_B)
+SERIALIZATION_ENUM_DEFAULTNAME(PARAM_LUMETRI_LOOK_BLEND)
+SERIALIZATION_ENUM_DEFAULTNAME(PARAM_LUMETRI_LOOK_INTENSITY)
+SERIALIZATION_ENUM_DEFAULTNAME(PARAM_LUMETRI_FADED_FILM)
+SERIALIZATION_ENUM_DEFAULTNAME(PARAM_LUMETRI_VIBRANCE)
+SERIALIZATION_ENUM_DEFAULTNAME(PARAM_LUMETRI_CREATIVE_SATURATION)
+SERIALIZATION_ENUM_DEFAULTNAME(PARAM_LUMETRI_SHARPEN)
+SERIALIZATION_ENUM_DEFAULTNAME(PARAM_LUMETRI_VIGNETTE_AMOUNT)
+SERIALIZATION_ENUM_DEFAULTNAME(PARAM_LUMETRI_VIGNETTE_MIDPOINT)
+SERIALIZATION_ENUM_DEFAULTNAME(PARAM_LUMETRI_VIGNETTE_ROUNDNESS)
+SERIALIZATION_ENUM_DEFAULTNAME(PARAM_LUMETRI_VIGNETTE_FEATHER)
+SERIALIZATION_ENUM_DEFAULTNAME(PARAM_LUMETRI_VIGNETTE_HIGHLIGHTS)
+SERIALIZATION_ENUM_DEFAULTNAME(PARAM_LUMETRI_WHEEL_SHADOW_COLOR)
+SERIALIZATION_ENUM_DEFAULTNAME(PARAM_LUMETRI_WHEEL_SHADOW_INTENSITY)
+SERIALIZATION_ENUM_DEFAULTNAME(PARAM_LUMETRI_WHEEL_SHADOW_LUMA)
+SERIALIZATION_ENUM_DEFAULTNAME(PARAM_LUMETRI_WHEEL_MID_COLOR)
+SERIALIZATION_ENUM_DEFAULTNAME(PARAM_LUMETRI_WHEEL_MID_INTENSITY)
+SERIALIZATION_ENUM_DEFAULTNAME(PARAM_LUMETRI_WHEEL_MID_LUMA)
+SERIALIZATION_ENUM_DEFAULTNAME(PARAM_LUMETRI_WHEEL_HIGH_COLOR)
+SERIALIZATION_ENUM_DEFAULTNAME(PARAM_LUMETRI_WHEEL_HIGH_INTENSITY)
+SERIALIZATION_ENUM_DEFAULTNAME(PARAM_LUMETRI_WHEEL_HIGH_LUMA)
+SERIALIZATION_ENUM_DEFAULTNAME(PARAM_LUMETRI_WHEEL_BALANCE)
+SERIALIZATION_ENUM_DEFAULTNAME(PARAM_LUMETRI_HSL_HUE)
+SERIALIZATION_ENUM_DEFAULTNAME(PARAM_LUMETRI_HSL_HUE_RANGE)
+SERIALIZATION_ENUM_DEFAULTNAME(PARAM_LUMETRI_HSL_SAT_MIN)
+SERIALIZATION_ENUM_DEFAULTNAME(PARAM_LUMETRI_HSL_SAT_MAX)
+SERIALIZATION_ENUM_DEFAULTNAME(PARAM_LUMETRI_HSL_LUM_MIN)
+SERIALIZATION_ENUM_DEFAULTNAME(PARAM_LUMETRI_HSL_LUM_MAX)
+SERIALIZATION_ENUM_DEFAULTNAME(PARAM_LUMETRI_HSL_SOFTNESS)
+SERIALIZATION_ENUM_DEFAULTNAME(PARAM_LUMETRI_HSL_SHOW_MASK)
+SERIALIZATION_ENUM_DEFAULTNAME(PARAM_LUMETRI_HSL_HUE_SHIFT)
+SERIALIZATION_ENUM_DEFAULTNAME(PARAM_LUMETRI_HSL_SATURATION)
+SERIALIZATION_ENUM_DEFAULTNAME(PARAM_LUMETRI_HSL_LUMINANCE)
+SERIALIZATION_ENUM_DEFAULTNAME(PARAM_LUMETRI_HSL_DENOISE)
+SERIALIZATION_ENUM_DEFAULTNAME(PARAM_LUMETRI_HSL_BLUR)
+SERIALIZATION_ENUM_DEFAULTNAME(PARAM_LOG_PROFILE)
+SERIALIZATION_ENUM_DEFAULTNAME(PARAM_LOG_EXPOSURE)
+SERIALIZATION_ENUM_DEFAULTNAME(PARAM_LOG_CONTRAST)
+SERIALIZATION_ENUM_DEFAULTNAME(PARAM_LOG_SATURATION)
+SERIALIZATION_ENUM_DEFAULTNAME(PARAM_LOG_VIEW)
 
 SERIALIZATION_ENUM_DEFAULTNAME(PARAM_SHADOWSC0_BIAS)
 SERIALIZATION_ENUM_DEFAULTNAME(PARAM_SHADOWSC0_SLOPE_BIAS)
@@ -944,6 +997,233 @@ void CTimeOfDay::UnRegisterListenerImpl(IListener* const pListener)
 
 //////////////////////////////////////////////////////////////////////////
 // Time of day is specified in hours.
+// Parses a 3D .cube file and resamples it into the engine color chart layout (256x16 RGBA8).
+static bool LumetriBakeCube(const char* szText, std::vector<uint8>& chart)
+{
+	int size = 0;
+	float mn[3] = { 0, 0, 0 }, mx[3] = { 1, 1, 1 };
+	std::vector<float> data;
+
+	for (const char* p = szText; *p; )
+	{
+		const char* end = p;
+		while (*end && *end != '\n') ++end;
+		const std::string line(p, end);
+		p = *end ? end + 1 : end;
+
+		float r, g, b;
+		if (sscanf(line.c_str(), "LUT_3D_SIZE %d", &size) == 1) continue;
+		if (sscanf(line.c_str(), "DOMAIN_MIN %f %f %f", &mn[0], &mn[1], &mn[2]) == 3) continue;
+		if (sscanf(line.c_str(), "DOMAIN_MAX %f %f %f", &mx[0], &mx[1], &mx[2]) == 3) continue;
+		if (sscanf(line.c_str(), "%f %f %f", &r, &g, &b) == 3)
+		{
+			data.push_back(r); data.push_back(g); data.push_back(b);
+		}
+	}
+
+	if (size < 2 || size > 129 || data.size() != size_t(size) * size * size * 3)
+		return false;
+
+	chart.assign(256 * 16 * 4, 255);
+	for (int bi = 0; bi < 16; ++bi)
+		for (int gi = 0; gi < 16; ++gi)
+			for (int ri = 0; ri < 16; ++ri)
+			{
+				const int in[3] = { ri, gi, bi };
+				int i0[3], i1[3];
+				float f[3];
+				for (int c = 0; c < 3; ++c)
+				{
+					float t = (in[c] / 15.0f - mn[c]) / (mx[c] - mn[c]);
+					t = (t < 0.0f ? 0.0f : (t > 1.0f ? 1.0f : t)) * (size - 1);
+					i0[c] = int(t);
+					i1[c] = i0[c] + 1 < size ? i0[c] + 1 : i0[c];
+					f[c] = t - i0[c];
+				}
+				float out[3] = { 0, 0, 0 };
+				for (int corner = 0; corner < 8; ++corner)
+				{
+					const int x = (corner & 1) ? i1[0] : i0[0];
+					const int y = (corner & 2) ? i1[1] : i0[1];
+					const int z = (corner & 4) ? i1[2] : i0[2];
+					const float w = ((corner & 1) ? f[0] : 1 - f[0]) * ((corner & 2) ? f[1] : 1 - f[1]) * ((corner & 4) ? f[2] : 1 - f[2]);
+					const float* s = &data[3 * (size_t(x) + size_t(size) * (y + size_t(size) * z))];
+					for (int c = 0; c < 3; ++c) out[c] += w * s[c];
+				}
+				uint8* dst = &chart[4 * (gi * 256 + bi * 16 + ri)];
+				for (int c = 0; c < 3; ++c)
+					dst[c] = uint8((out[c] < 0.0f ? 0.0f : (out[c] > 1.0f ? 1.0f : out[c])) * 255.0f + 0.5f);
+			}
+	return true;
+}
+
+// Loads a .cube once and returns a renderer texture id (0 = no LUT). Main thread only.
+static int LumetriLutId(const string& file)
+{
+	static std::map<string, int> cache;
+	if (file.empty() || !gEnv->pRenderer)
+		return 0;
+
+	const auto found = cache.find(file);
+	if (found != cache.end())
+		return found->second;
+
+	std::vector<char> text;
+	if (FILE* pFile = gEnv->pCryPak->FOpen(file.c_str(), "rb"))
+	{
+		const size_t length = gEnv->pCryPak->FGetSize(pFile);
+		text.assign(length + 1, 0);
+		gEnv->pCryPak->FReadRaw(text.data(), 1, length, pFile);
+		gEnv->pCryPak->FClose(pFile);
+	}
+
+	int id = 0;
+	std::vector<uint8> chart;
+	if (!text.empty() && LumetriBakeCube(text.data(), chart))
+	{
+		string name;
+		name.Format("$Lumetri_%s", file.c_str());
+		id = gEnv->pRenderer->UploadToVideoMemory(chart.data(), 256, 16, eTF_R8G8B8A8, eTF_R8G8B8A8, 1, false, FILTER_LINEAR, 0, name.c_str(), FT_DONT_STREAM);
+		CryLogAlways("[Lumetri] loaded %s", file.c_str());
+	}
+	else
+	{
+		CryWarning(VALIDATOR_MODULE_3DENGINE, VALIDATOR_WARNING, "[Lumetri] missing or invalid LUT: %s", file.c_str());
+	}
+	cache[file] = id;
+	return id;
+}
+
+// Picks the two look keys around the current hour (wrapping over midnight) and passes them to the renderer.
+static void LumetriApplyLuts(const SLumetriLuts& luts, float hour, float intensity, float fadedFilm)
+{
+	const SLumetriLookKey* pPrev = nullptr;
+	const SLumetriLookKey* pNext = nullptr;
+	float toPrev = 25.0f, toNext = 25.0f;
+	for (const SLumetriLookKey& key : luts.keys)
+	{
+		float back = fmodf(hour - key.hour + 48.0f, 24.0f);
+		float ahead = fmodf(key.hour - hour + 48.0f, 24.0f);
+		if (back < toPrev) { toPrev = back; pPrev = &key; }
+		if (ahead < toNext) { toNext = ahead; pNext = &key; }
+	}
+
+	float blend = 0.0f, strength = 0.0f;
+	int prevId = 0, nextId = 0;
+	if (pPrev && pNext)
+	{
+		blend = toPrev + toNext > 0.001f ? toPrev / (toPrev + toNext) : 0.0f;
+		prevId = LumetriLutId(pPrev->file);
+		nextId = LumetriLutId(pNext->file);
+		strength = (pPrev->intensity + (pNext->intensity - pPrev->intensity) * blend) * intensity;
+	}
+
+	I3DEngine* p3DEngine = gEnv->p3DEngine;
+	p3DEngine->SetGlobalParameter(E3DPARAM_LUMETRI_CREATIVE0, Vec3(float(LumetriLutId(luts.inputLut)), float(prevId), float(nextId)));
+	p3DEngine->SetGlobalParameter(E3DPARAM_LUMETRI_CREATIVE1, Vec3(blend, strength, fadedFilm));
+}
+
+// LUMETRI_CURVES: bakes the curves for the current hour into a small texture. Main thread only.
+static void LumetriApplyCurves(const SLumetriCurves& curves, float hour)
+{
+	static int textureId = 0;
+	static std::vector<unsigned char> uploaded;
+
+	int used = 0;
+	std::vector<unsigned char> data;
+	if (gEnv->pRenderer && curves.Bake(hour, data))
+	{
+		if (!textureId)
+		{
+			textureId = gEnv->pRenderer->UploadToVideoMemory(data.data(), 256, eLumetriCurve_Count, eTF_R8G8B8A8, eTF_R8G8B8A8, 1, false, FILTER_LINEAR, 0, "$LumetriCurves", FT_DONT_STREAM);
+			uploaded = data;
+		}
+		else if (data != uploaded)
+		{
+			gEnv->pRenderer->UpdateTextureInVideoMemory(textureId, data.data(), 0, 0, 256, eLumetriCurve_Count, eTF_R8G8B8A8);
+			uploaded = data;
+		}
+		used = textureId;
+	}
+	gEnv->p3DEngine->SetGlobalParameter(E3DPARAM_LUMETRI_CURVES, Vec3(float(used), 0.0f, 0.0f));
+}
+
+// LUMETRI_LOG begin
+// Reads a .cube at its own resolution into an (N*N)x N RGBA8 image: x = blue * N + red, y = green.
+static int LumetriParseLogCube(const char* szText, std::vector<uint8>& image)
+{
+	int size = 0;
+	std::vector<float> data;
+	for (const char* p = szText; *p; )
+	{
+		const char* end = p;
+		while (*end && *end != '\n') ++end;
+		const std::string line(p, end);
+		p = *end ? end + 1 : end;
+
+		float r, g, b;
+		if (sscanf(line.c_str(), "LUT_3D_SIZE %d", &size) == 1) continue;
+		if (sscanf(line.c_str(), "%f %f %f", &r, &g, &b) == 3)
+		{
+			data.push_back(r); data.push_back(g); data.push_back(b);
+		}
+	}
+	if (size < 2 || size > 65 || data.size() != size_t(size) * size * size * 3)
+		return 0;
+
+	image.assign(size_t(size) * size * size * 4, 255);
+	for (int b = 0; b < size; ++b)
+		for (int g = 0; g < size; ++g)
+			for (int r = 0; r < size; ++r)
+			{
+				const float* src = &data[3 * (r + size * (g + size * b))];
+				uint8* dst = &image[4 * (size_t(g) * size * size + b * size + r)];
+				for (int c = 0; c < 3; ++c)
+					dst[c] = uint8((src[c] < 0.0f ? 0.0f : (src[c] > 1.0f ? 1.0f : src[c])) * 255.0f + 0.5f);
+			}
+	return size;
+}
+
+// Loads the log-to-display LUT once. Returns (texture id, size); zeros mean no LUT.
+static Vec3 LumetriLogLut(const string& file)
+{
+	static std::map<string, Vec3> cache;
+	if (file.empty() || !gEnv->pRenderer)
+		return Vec3(0.0f, 0.0f, 0.0f);
+
+	const auto found = cache.find(file);
+	if (found != cache.end())
+		return found->second;
+
+	std::vector<char> text;
+	if (FILE* pFile = gEnv->pCryPak->FOpen(file.c_str(), "rb"))
+	{
+		const size_t length = gEnv->pCryPak->FGetSize(pFile);
+		text.assign(length + 1, 0);
+		gEnv->pCryPak->FReadRaw(text.data(), 1, length, pFile);
+		gEnv->pCryPak->FClose(pFile);
+	}
+
+	Vec3 result(0.0f, 0.0f, 0.0f);
+	std::vector<uint8> image;
+	const int size = text.empty() ? 0 : LumetriParseLogCube(text.data(), image);
+	if (size)
+	{
+		string name;
+		name.Format("$LumetriLog_%s", file.c_str());
+		const int id = gEnv->pRenderer->UploadToVideoMemory(image.data(), size * size, size, eTF_R8G8B8A8, eTF_R8G8B8A8, 1, false, FILTER_LINEAR, 0, name.c_str(), FT_DONT_STREAM);
+		result = Vec3(float(id), float(size), 0.0f);
+		CryLogAlways("[Lumetri] loaded log LUT %s (%d)", file.c_str(), size);
+	}
+	else
+	{
+		CryWarning(VALIDATOR_MODULE_3DENGINE, VALIDATOR_WARNING, "[Lumetri] missing or invalid log LUT: %s", file.c_str());
+	}
+	cache[file] = result;
+	return result;
+}
+// LUMETRI_LOG end
+
 void CTimeOfDay::SetTime(float fHour, bool bForceUpdate)
 {
 	// set new time
@@ -1353,6 +1633,34 @@ void CTimeOfDay::UpdateEnvLighting(bool forceUpdate)
 
 	fValue = GetValue(PARAM_COLORGRADING_DOF_BLURAMOUNT).x;
 	p3DEngine->SetPostEffectParam("Dof_Tod_BlurAmount", fValue);
+
+	// LUMETRI_BASIC
+	p3DEngine->SetGlobalParameter(E3DPARAM_LUMETRI_BASIC0, Vec3(GetValue(PARAM_LUMETRI_EXPOSURE).x, GetValue(PARAM_LUMETRI_CONTRAST).x, GetValue(PARAM_LUMETRI_HIGHLIGHTS).x));
+	p3DEngine->SetGlobalParameter(E3DPARAM_LUMETRI_BASIC1, Vec3(GetValue(PARAM_LUMETRI_SHADOWS).x, GetValue(PARAM_LUMETRI_WHITES).x, GetValue(PARAM_LUMETRI_BLACKS).x));
+	p3DEngine->SetGlobalParameter(E3DPARAM_LUMETRI_BASIC2, Vec3(GetValue(PARAM_LUMETRI_TEMPERATURE).x, GetValue(PARAM_LUMETRI_TINT).x, GetValue(PARAM_LUMETRI_SATURATION).x));
+	// LUMETRI_CREATIVE
+	LumetriApplyLuts(static_cast<STimeOfDayConstants&>(GetConstants()).lumetri, m_fTime,
+	                 GetValue(PARAM_LUMETRI_LOOK_INTENSITY).x, GetValue(PARAM_LUMETRI_FADED_FILM).x);
+	p3DEngine->SetGlobalParameter(E3DPARAM_LUMETRI_CREATIVE2, Vec3(GetValue(PARAM_LUMETRI_VIBRANCE).x, GetValue(PARAM_LUMETRI_CREATIVE_SATURATION).x, GetValue(PARAM_LUMETRI_SHARPEN).x));
+	p3DEngine->SetGlobalParameter(E3DPARAM_LUMETRI_VIGNETTE0, Vec3(GetValue(PARAM_LUMETRI_VIGNETTE_AMOUNT).x, GetValue(PARAM_LUMETRI_VIGNETTE_MIDPOINT).x, GetValue(PARAM_LUMETRI_VIGNETTE_ROUNDNESS).x));
+	p3DEngine->SetGlobalParameter(E3DPARAM_LUMETRI_VIGNETTE1, Vec3(GetValue(PARAM_LUMETRI_VIGNETTE_FEATHER).x, GetValue(PARAM_LUMETRI_VIGNETTE_HIGHLIGHTS).x, 0.0f));
+	// LUMETRI_WHEELS
+	p3DEngine->SetGlobalParameter(E3DPARAM_LUMETRI_WHEEL_SHADOW, GetValue(PARAM_LUMETRI_WHEEL_SHADOW_COLOR));
+	p3DEngine->SetGlobalParameter(E3DPARAM_LUMETRI_WHEEL_MID, GetValue(PARAM_LUMETRI_WHEEL_MID_COLOR));
+	p3DEngine->SetGlobalParameter(E3DPARAM_LUMETRI_WHEEL_HIGH, GetValue(PARAM_LUMETRI_WHEEL_HIGH_COLOR));
+	p3DEngine->SetGlobalParameter(E3DPARAM_LUMETRI_WHEEL_INT, Vec3(GetValue(PARAM_LUMETRI_WHEEL_SHADOW_INTENSITY).x, GetValue(PARAM_LUMETRI_WHEEL_MID_INTENSITY).x, GetValue(PARAM_LUMETRI_WHEEL_HIGH_INTENSITY).x));
+	p3DEngine->SetGlobalParameter(E3DPARAM_LUMETRI_WHEEL_LUMA, Vec3(GetValue(PARAM_LUMETRI_WHEEL_SHADOW_LUMA).x, GetValue(PARAM_LUMETRI_WHEEL_MID_LUMA).x, GetValue(PARAM_LUMETRI_WHEEL_HIGH_LUMA).x));
+	p3DEngine->SetGlobalParameter(E3DPARAM_LUMETRI_WHEEL_BAL, Vec3(GetValue(PARAM_LUMETRI_WHEEL_BALANCE).x, 0.0f, 0.0f));
+	p3DEngine->SetGlobalParameter(E3DPARAM_LUMETRI_HSL0, Vec3(GetValue(PARAM_LUMETRI_HSL_HUE).x, GetValue(PARAM_LUMETRI_HSL_HUE_RANGE).x, GetValue(PARAM_LUMETRI_HSL_SOFTNESS).x));
+	p3DEngine->SetGlobalParameter(E3DPARAM_LUMETRI_HSL1, Vec3(GetValue(PARAM_LUMETRI_HSL_SAT_MIN).x, GetValue(PARAM_LUMETRI_HSL_SAT_MAX).x, GetValue(PARAM_LUMETRI_HSL_SHOW_MASK).x));
+	p3DEngine->SetGlobalParameter(E3DPARAM_LUMETRI_HSL2, Vec3(GetValue(PARAM_LUMETRI_HSL_LUM_MIN).x, GetValue(PARAM_LUMETRI_HSL_LUM_MAX).x, GetValue(PARAM_LUMETRI_HSL_DENOISE).x));
+	p3DEngine->SetGlobalParameter(E3DPARAM_LUMETRI_HSL3, Vec3(GetValue(PARAM_LUMETRI_HSL_HUE_SHIFT).x, GetValue(PARAM_LUMETRI_HSL_SATURATION).x, GetValue(PARAM_LUMETRI_HSL_LUMINANCE).x));
+	p3DEngine->SetGlobalParameter(E3DPARAM_LUMETRI_HSL4, Vec3(GetValue(PARAM_LUMETRI_HSL_BLUR).x, 0.0f, 0.0f));
+	LumetriApplyCurves(static_cast<STimeOfDayConstants&>(GetConstants()).curves, m_fTime); // LUMETRI_CURVES
+	// LUMETRI_LOG
+	p3DEngine->SetGlobalParameter(E3DPARAM_LUMETRI_LOG0, Vec3(GetValue(PARAM_LOG_PROFILE).x, GetValue(PARAM_LOG_EXPOSURE).x, GetValue(PARAM_LOG_CONTRAST).x));
+	p3DEngine->SetGlobalParameter(E3DPARAM_LUMETRI_LOG1, Vec3(GetValue(PARAM_LOG_SATURATION).x, GetValue(PARAM_LOG_VIEW).x, 0.0f));
+	p3DEngine->SetGlobalParameter(E3DPARAM_LUMETRI_LOG2, LumetriLogLut(static_cast<STimeOfDayConstants&>(GetConstants()).lumetri.logLut));
 
 	const float arrDepthConstBias[MAX_SHADOW_CASCADES_NUM] =
 	{
